@@ -39,38 +39,40 @@
 
 namespace bwct
 {
-	#define READ_COILS                              0x01
-	#define READ_DISCRETE_INPUTS                    0x02
-	#define READ_HOLDING_REGISTERS                  0x03
-	#define READ_INPUT_REGISTERS                    0x04
-	#define WRITE_SINGLE_COIL                       0x05
-	#define WRITE_SINGLE_REGISTER                   0x06
-	#define READ_EXCEPTION_STATUS                   0x07
-	#define DIAGNOSTICS                             0x08
-	#define GET_COMM_EVENT_COUNTER                  0x0b
-	#define GET_COMM_EVENT_LOG                      0x0c
-	#define WRITE_MULTIPLE_COILS                    0x0f
-	#define WRITE_MULTIPLE_REGISTERS                0x10
-	#define REPORT_SLAVE_ID                         0x11
-	#define READ_FILE_RECORD                        0x14
-	#define WRITE_FILE_RECORD                       0x15
-	#define MASK_WRITE_REGISTER                     0x16
-	#define READ_WRITE_MULTIPLE_REGISTERS           0x17
-	#define READ_FIFO_QUEUE                         0x18
-	#define ENCAPSULATED_INTERFACE_TRANSPORT        0x2b
-	# define READ_DEVICE_IDENTIFICATION             0x0d
-	#define VENDOR_SET_ADDRESS                      0x41
-	#define VENDOR_READ_MAGCARD                     0x42
-	#define VENDOR_PAGEDATA                         0x43
-	#define VENDOR_WRITE_PAGE                       0x44
-	#define VENDOR_RESET                            0x45
-	#define VENDOR_BOOTLOADER                       0x49
+	// Modbus function codes as typed constants instead of macros
+	static constexpr uint8_t READ_COILS = 0x01;
+	static constexpr uint8_t READ_DISCRETE_INPUTS = 0x02;
+	static constexpr uint8_t READ_HOLDING_REGISTERS = 0x03;
+	static constexpr uint8_t READ_INPUT_REGISTERS = 0x04;
+	static constexpr uint8_t WRITE_SINGLE_COIL = 0x05;
+	static constexpr uint8_t WRITE_SINGLE_REGISTER = 0x06;
+	static constexpr uint8_t READ_EXCEPTION_STATUS = 0x07;
+	static constexpr uint8_t DIAGNOSTICS = 0x08;
+	static constexpr uint8_t GET_COMM_EVENT_COUNTER = 0x0b;
+	static constexpr uint8_t GET_COMM_EVENT_LOG = 0x0c;
+	static constexpr uint8_t WRITE_MULTIPLE_COILS = 0x0f;
+	static constexpr uint8_t WRITE_MULTIPLE_REGISTERS = 0x10;
+	static constexpr uint8_t REPORT_SLAVE_ID = 0x11;
+	static constexpr uint8_t READ_FILE_RECORD = 0x14;
+	static constexpr uint8_t WRITE_FILE_RECORD = 0x15;
+	static constexpr uint8_t MASK_WRITE_REGISTER = 0x16;
+	static constexpr uint8_t READ_WRITE_MULTIPLE_REGISTERS = 0x17;
+	static constexpr uint8_t READ_FIFO_QUEUE = 0x18;
+	static constexpr uint8_t ENCAPSULATED_INTERFACE_TRANSPORT = 0x2b;
+	static constexpr uint8_t READ_DEVICE_IDENTIFICATION = 0x0d;
+	static constexpr uint8_t VENDOR_SET_ADDRESS = 0x41;
+	static constexpr uint8_t VENDOR_READ_MAGCARD = 0x42;
+	static constexpr uint8_t VENDOR_PAGEDATA = 0x43;
+	static constexpr uint8_t VENDOR_WRITE_PAGE = 0x44;
+	static constexpr uint8_t VENDOR_RESET = 0x45;
+	static constexpr uint8_t VENDOR_BOOTLOADER = 0x49;
 
 	void
 	Modbus::do_packet() {
 		uint8_t header[6];
 		uint8_t spacket[300];
 		uint8_t address = packet[0];
+		uint8_t function = packet[1];
 		ssize_t res;
 		int ntry;
 
@@ -83,45 +85,59 @@ namespace bwct
 		header[3] = 0x00;
 		header[4] = 0x00;
 		header[5] = packetlen;
-		if (!bus || !bus->opened()) {
-			reconnect();
-			ntry = 1;
-		}
 
 		bcopy(header, &spacket[0], sizeof(header));
 		bcopy(packet, &spacket[sizeof(header)], packetlen);
+		// packetlen is overwritten by the response, a retry must resend the original length
+		const ssize_t spacketlen = sizeof(header) + packetlen;
 
-	retry:
-		try {
-			res = bus->write(spacket, sizeof(header) + packetlen);
-			if (res != (ssize_t)sizeof(header) + packetlen)
-				throw Error(String("TCP write failure"), 0, address, IP, Port);
-
-			res = bus->read(header, sizeof(header));
-			if (res != sizeof(header))
-				throw Error(String("TCP read failure"), 0, address, IP, Port);
-
-			packetlen = header[5];
-			if (packetlen == 0)
-				throw Error(String("Invalid response"), 0, address, IP, Port);
-			res = bus->read(packet, packetlen);
-			if (res != packetlen)
-				throw Error(String("TCP read failure"), 0, address, IP, Port);
-
-			if (!ignore_sequence) {
-				if (header[0] != (sequence >> 8) ||
-				    header[1] != (sequence & 0xff)) {
-					throw Error(String("different sequence in response"), 0, address, IP, Port);
+		for (;;) {
+			try {
+				// (re)connect inside the try, so a failed connect is retried as well
+				if (!bus || !bus->opened()) {
+					reconnect();
 				}
-			}
-		} catch (...) {
-			if (ntry < retries) {
-				usleep(100);
+				res = bus->write(spacket, spacketlen);
+				if (res != spacketlen)
+					throw Error(String("TCP write failure"), 0, address, IP, Port);
+
+				res = bus->read(header, sizeof(header));
+				if (res != sizeof(header))
+					throw Error(String("TCP read failure"), 0, address, IP, Port);
+
+				packetlen = header[5];
+				// a length > 255 does not fit into packet[]
+				// unit identifier and function code are at least 2 bytes
+				if (packetlen < 2 || header[4] != 0)
+					throw Error(String("Invalid response"), 0, address, IP, Port);
+				res = bus->read(packet, packetlen);
+				if (res != packetlen)
+					throw Error(String("TCP read failure"), 0, address, IP, Port);
+
+				if (!ignore_sequence) {
+					if (header[0] != (sequence >> 8) ||
+					    header[1] != (sequence & 0xff)) {
+						throw Error(String("different sequence in response"), 0, address, IP, Port);
+					}
+				}
+				// the response must belong to this request (matters with ignore_sequence)
+				if ((packet[1] & 0x7f) != function) {
+					throw Error(String("unexpected function code in response"), 0, address, IP, Port);
+				}
+				break;
+			} catch (...) {
+				// drop the connection: a late response would otherwise be read
+				// as the answer to the next request, the next try reconnects
+				bus.reset();
+				if (ntry >= retries) {
+					throw;
+				}
 				ntry++;
-				reconnect();
-				goto retry;
+				usleep(100);
 			}
-			throw;
+		}
+		if ((packet[1] & 0x80) && packetlen < 3) {
+			throw Error(String("Invalid response"), 0, address, IP, Port);
 		}
 		if (packet[1] & 0x80) {
 			switch (packet[2]) {
@@ -154,8 +170,9 @@ namespace bwct
 	void
 	Modbus::reconnect() {
 		bus.reset(new Network::Net());
-		bus->connect_tcp(IP, Port);
+		// set the timeout first, connect_tcp() uses it as connect timeout
 		bus->settimeout(timeout);
+		bus->connect_tcp(IP, Port);
 		bus->nodelay(1);
 	}
 
@@ -280,6 +297,10 @@ namespace bwct
 	Modbus::write_coils(uint8_t address, uint16_t num, SArray<bool> val) {
 		uint16_t i;
 
+		// Modbus limit: 1..1968 coils per request (also keeps packet[] in bounds)
+		if (val.max < 0 || val.max + 1 > 1968) {
+			throw Error(S + "write_coils: invalid number of coils " + (val.max + 1), 0, address, IP, Port);
+		}
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = WRITE_MULTIPLE_COILS;
@@ -417,6 +438,10 @@ namespace bwct
 	Modbus::write_registers(uint8_t address, uint16_t num, SArray<uint16_t> val) {
 		int i;
 
+		// Modbus limit: 1..123 registers per request (also keeps packet[] in bounds)
+		if (val.max < 0 || val.max + 1 > 123) {
+			throw Error(S + "write_registers: invalid number of registers " + (val.max + 1), 0, address, IP, Port);
+		}
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = WRITE_MULTIPLE_REGISTERS;
@@ -442,6 +467,10 @@ namespace bwct
 		SArray<uint16_t> ret;
 		int i;
 
+		// Modbus limit: 1..121 write registers per request (also keeps packet[] in bounds)
+		if (val.max < 0 || val.max + 1 > 121) {
+			throw Error(S + "read_write_registers: invalid number of registers " + (val.max + 1), 0, address, IP, Port);
+		}
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_WRITE_MULTIPLE_REGISTERS;
@@ -451,13 +480,15 @@ namespace bwct
 		packet[5] = count & 0xff;
 		packet[6] = wnum >> 8;
 		packet[7] = wnum & 0xff;
-		packet[8] = val.max >> 8;
-		packet[9] = val.max & 0xff;
+		// write quantity, then write byte count, then the values
+		packet[8] = (val.max + 1) >> 8;
+		packet[9] = (val.max + 1) & 0xff;
+		packet[10] = (val.max + 1) * 2;
 		for (i = 0; i <= val.max; i++) {
-			packet[10 + 2 * i] = val[i] >> 8;
-			packet[11 + 2 * i] = val[i] & 0xff;
+			packet[11 + 2 * i] = val[i] >> 8;
+			packet[12 + 2 * i] = val[i] & 0xff;
 		}
-		packetlen = 12 + 2 * val.max;
+		packetlen = 11 + 2 * (val.max + 1);
 		do_packet();
 		if (packetlen < (3 + count * 2)) {
 			throw Error(String("wrong response size"), 0, address, IP, Port);
@@ -485,6 +516,10 @@ namespace bwct
 		packet[4] = num;
 		packetlen = 5;
 		do_packet();
+		// the object length comes from the device, check it against the received data
+		if (packetlen < 10 || 10 + packet[9] > packetlen) {
+			throw Error(String("wrong response size"), 0, address, IP, Port);
+		}
 		tmpstr[1] = 0;
 		for (i = 0; i < packet[9]; i++) {
 			tmpstr[0] = packet[10 + i];
@@ -540,7 +575,14 @@ namespace bwct
 		packet[1] = VENDOR_READ_MAGCARD;
 		packetlen = 2;
 		do_packet();
+		if (packetlen < 4) {
+			throw Error(String("wrong response size"), 0, address, IP, Port);
+		}
 		numbits = packet[2] << 8 | packet[3];
+		// the bit count comes from the device, check it against the received data
+		if (4 + (numbits + 7) / 8 > packetlen) {
+			throw Error(String("wrong response size"), 0, address, IP, Port);
+		}
 		for (i = 0; i < numbits; i++) {
 			if (packet[4 + (i / 8)] &
 			    (0x80 >> (i & 7))) {
@@ -575,6 +617,8 @@ namespace bwct
 			fprintf(stderr, "Error: %s - ignoring\n", e.what());
 		}
 
+		// pad a short last page with 0xff (erased flash), not with the previous page
+		memset(pagedata, 0xff, sizeof(pagedata));
 		while ((pagesize = firmware.read(pagedata, 64)) > 0) {
 			bool written = 0;
 			retries = 0;
@@ -585,8 +629,9 @@ namespace bwct
 					packet[2] = fwaddress >> 8;
 					packet[3] = fwaddress & 0xff;
 					packetlen = 4;
-					bcopy(pagedata, &packet[4], pagesize);
-					packetlen += 64;
+					// always a full page, a short last page is padded in pagedata
+					bcopy(pagedata, &packet[4], sizeof(pagedata));
+					packetlen += sizeof(pagedata);
 					if (retries == 0) {
 						printf("sending pagedata %i\n", fwaddress);
 					} else {
@@ -602,6 +647,7 @@ namespace bwct
 
 					fwaddress += 64;
 					written = true;
+					memset(pagedata, 0xff, sizeof(pagedata));
 				} catch (...) {
 					retries++;
 					retries_sum++;
