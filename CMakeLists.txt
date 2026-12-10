@@ -10,11 +10,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 find_package(bwct 0.23 REQUIRED)
-if(${bwct_FOUND})
-    #message(STATUS "Found BWCT: ${bwct_PREFIX}")
-endif()
 
 add_library(${PROJECT_NAME} STATIC)
+
+# brings the include path and the libraries libbwct needs
+target_link_libraries(${PROJECT_NAME} PUBLIC bwct::bwct)
 
 target_sources(${PROJECT_NAME}
 	PRIVATE
