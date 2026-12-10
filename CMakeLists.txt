@@ -14,10 +14,6 @@ if(${bwct_FOUND})
     #message(STATUS "Found BWCT: ${bwct_PREFIX}")
 endif()
 
-# workarround until the bwct cmake library support works
-include_directories(/usr/local/include)
-#target_link_libraries(${BWCT_LIBRARIES})
-
 add_library(${PROJECT_NAME} STATIC)
 
 target_sources(${PROJECT_NAME}
@@ -48,7 +44,7 @@ install(TARGETS ${PROJECT_NAME}
 # generate and install export file
 install(EXPORT "${PROJECT_NAME}Targets"
     FILE "${PROJECT_NAME}Targets.cmake"
-    NAMESPACE ${namespace}::
+    NAMESPACE ${PROJECT_NAME}::
     DESTINATION cmake
 )
 
