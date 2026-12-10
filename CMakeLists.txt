@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 
 project("bwctmb"
-	VERSION 0.21
+	VERSION 0.22
 )
 
 set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -9,7 +9,7 @@ set(CMAKE_VERBOSE_MAKEFILE ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
-find_package(bwct 0.22 REQUIRED)
+find_package(bwct 0.23 REQUIRED)
 if(${bwct_FOUND})
     #message(STATUS "Found BWCT: ${bwct_PREFIX}")
 endif()
