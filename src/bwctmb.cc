@@ -26,10 +26,6 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
- * $URL: https://seewolf.fizon.de/svn/projects/matthies/Henry/Server/trunk/contrib/libfizonbase/bwctmb.cc $
- * $Date: 2025-06-11 00:52:02 +0200 (Wed, 11 Jun 2025) $
- * $Author: ticso $
- * $Rev: 49350 $
  */
 
 // TODO: add interleaving support
