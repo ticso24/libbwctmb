@@ -29,7 +29,9 @@
  */
 
 // TODO: add interleaving support
-// TODO: properly handle broadcast packets and don't parse results
+// broadcast (address 0) needs no special handling: on Modbus/TCP the TCP device
+// (or the bridge) always answers, behind a Modbus/RTU bridge the RTU devices stay
+// silent, but the bridge answers as well
 
 #include "bwctmb.h"
 
@@ -55,7 +57,11 @@ namespace bwct
 	static constexpr uint8_t READ_WRITE_MULTIPLE_REGISTERS = 0x17;
 	static constexpr uint8_t READ_FIFO_QUEUE = 0x18;
 	static constexpr uint8_t ENCAPSULATED_INTERFACE_TRANSPORT = 0x2b;
-	static constexpr uint8_t READ_DEVICE_IDENTIFICATION = 0x0d;
+	// MEI type of Read Device Identification as the Modbus specification defines it
+	static constexpr uint8_t READ_DEVICE_IDENTIFICATION = 0x0e;
+	// older BWCT devices (and this library before) use 0x0d, which the
+	// specification assigns to CANopen General Reference, see *_legacy()
+	static constexpr uint8_t READ_DEVICE_IDENTIFICATION_LEGACY = 0x0d;
 	static constexpr uint8_t VENDOR_SET_ADDRESS = 0x41;
 	static constexpr uint8_t VENDOR_READ_MAGCARD = 0x42;
 	static constexpr uint8_t VENDOR_PAGEDATA = 0x43;
@@ -172,6 +178,36 @@ namespace bwct
 		bus->nodelay(1);
 	}
 
+	// Modbus limits the quantity of a request, a larger one does not fit into
+	// one response (and is rejected by the device anyway)
+	void
+	Modbus::check_quantity(uint8_t address, const char* func, int count, int max) {
+		if (count < 1 || count > max) {
+			throw Error(S + func + ": invalid quantity " + count + ", allowed is 1.." + max, 0, address, IP, Port);
+		}
+	}
+
+	// a read response is: address, function, byte count, data
+	// many devices answer with additional bytes (and a byte count covering them
+	// or not), that is accepted, only a response missing data is rejected
+	void
+	Modbus::check_read_response(uint8_t address, int bytecount) {
+		if (packetlen < 3 + bytecount || packet[2] < bytecount) {
+			throw Error(S + "wrong response size: " + (int)packetlen + " bytes with byte count " +
+			    (int)((packetlen >= 3) ? packet[2] : 0) + ", expected at least " + (3 + bytecount) +
+			    " bytes with byte count " + bytecount, 0, address, IP, Port);
+		}
+	}
+
+	// write responses have a fixed size, additional bytes are accepted
+	void
+	Modbus::check_response_length(uint8_t address, int len) {
+		if (packetlen < len) {
+			throw Error(S + "wrong response size: " + (int)packetlen + " bytes, expected at least " + len,
+			    0, address, IP, Port);
+		}
+	}
+
 	bool
 	Modbus::read_discrete_input(uint8_t address, uint16_t num) {
 		bool ret;
@@ -185,9 +221,7 @@ namespace bwct
 		packet[5] = 0x01;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 4) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, (1 + 7) / 8);
 		ret = packet[3];
 		mutex.unlock();
 
@@ -199,6 +233,7 @@ namespace bwct
 		SArray<bool> ret;
 		int i;
 
+		check_quantity(address, "read_discrete_inputs", count, 2000);
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_DISCRETE_INPUTS;
@@ -208,9 +243,7 @@ namespace bwct
 		packet[5] = count & 0xff;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < (4 + (count - 1) / 8)) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, (count + 7) / 8);
 		for (i = 0; i < count; i++) {
 			if (packet[3 + i / 8] & (1 << (i & 0x07)))
 				ret[i] = 1;
@@ -235,9 +268,7 @@ namespace bwct
 		packet[5] = 0x01;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 4) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, (1 + 7) / 8);
 		ret = packet[3];
 		mutex.unlock();
 
@@ -249,6 +280,7 @@ namespace bwct
 		SArray<bool> ret;
 		int i;
 
+		check_quantity(address, "read_coils", count, 2000);
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_COILS;
@@ -258,9 +290,7 @@ namespace bwct
 		packet[5] = count & 0xff;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < (4 + (count - 1) / 8)) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, (count + 7) / 8);
 		for (i = 0; i < count; i++) {
 			if (packet[3 + i / 8] & (1 << (i & 0x07)))
 				ret[i] = 1;
@@ -283,9 +313,7 @@ namespace bwct
 		packet[5] = 0x00;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 6) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_response_length(address, 6);
 		mutex.unlock();
 	}
 
@@ -313,9 +341,7 @@ namespace bwct
 		}
 		packetlen = 7 + (val.max + 8) / 8;
 		do_packet();
-		if (packetlen < 6) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_response_length(address, 6);
 		mutex.unlock();
 	}
 
@@ -332,9 +358,7 @@ namespace bwct
 		packet[5] = 0x01;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 5) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, 1 * 2);
 		ret = (uint16_t)packet[3] << 8 | packet[4];
 		mutex.unlock();
 
@@ -346,6 +370,7 @@ namespace bwct
 		SArray<uint16_t> ret;
 		int i;
 
+		check_quantity(address, "read_input_registers", count, 125);
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_INPUT_REGISTERS;
@@ -355,9 +380,7 @@ namespace bwct
 		packet[5] = count & 0xff;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < (3 + count * 2)) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, count * 2);
 		for (i = 0; i < count; i++) {
 			ret[i] = (uint16_t)packet[3 + 2 * i] << 8 | packet[4 + 2 * i];
 		}
@@ -379,9 +402,7 @@ namespace bwct
 		packet[5] = 0x01;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 5) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, 1 * 2);
 		ret = (uint16_t)packet[3] << 8 | packet[4];
 		mutex.unlock();
 
@@ -393,6 +414,7 @@ namespace bwct
 		SArray<uint16_t> ret;
 		int i;
 
+		check_quantity(address, "read_holding_registers", count, 125);
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_HOLDING_REGISTERS;
@@ -402,9 +424,7 @@ namespace bwct
 		packet[5] = count & 0xff;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < (3 + count * 2)) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, count * 2);
 		for (i = 0; i < count; i++) {
 			ret[i] = (uint16_t)packet[3 + 2 * i] << 8 | packet[4 + 2 * i];
 		}
@@ -424,9 +444,7 @@ namespace bwct
 		packet[5] = val & 0xff;
 		packetlen = 6;
 		do_packet();
-		if (packetlen < 6) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_response_length(address, 6);
 		mutex.unlock();
 	}
 
@@ -452,9 +470,7 @@ namespace bwct
 		}
 		packetlen = 7 + 2 * (val.max + 1);
 		do_packet();
-		if (packetlen < 6) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_response_length(address, 6);
 		mutex.unlock();
 	}
 
@@ -467,6 +483,7 @@ namespace bwct
 		if (val.max < 0 || val.max + 1 > 121) {
 			throw Error(S + "read_write_registers: invalid number of registers " + (val.max + 1), 0, address, IP, Port);
 		}
+		check_quantity(address, "read_write_registers", count, 125);
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = READ_WRITE_MULTIPLE_REGISTERS;
@@ -486,9 +503,7 @@ namespace bwct
 		}
 		packetlen = 11 + 2 * (val.max + 1);
 		do_packet();
-		if (packetlen < (3 + count * 2)) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_read_response(address, count * 2);
 		for (i = 0; i < count; i++) {
 			ret[i] = (uint16_t)packet[3 + 2 * i] << 8 | packet[4 + 2 * i];
 		}
@@ -498,32 +513,106 @@ namespace bwct
 		// TODO: fall back to split read/write
 	}
 
-	String
-	Modbus::identification(uint8_t address, uint8_t num) {
-		String ret;
-		int i;
-		char tmpstr[2];
-
-		Mutex::Guard mutex(mtx_bus);
+	// Read Device Identification (0x2B/0x0E)
+	// one request: individual access (code 4) for the object num
+	// or a stream access (codes 1 to 3) from object id num on
+	// returns the more follows flag and the next object id for stream access
+	bool
+	Modbus::identification_request(uint8_t address, uint8_t mei, uint8_t code, uint8_t num, AArray<String, uint8_t>& objects, uint8_t& next) {
 		packet[0] = address;
 		packet[1] = ENCAPSULATED_INTERFACE_TRANSPORT;
-		packet[2] = READ_DEVICE_IDENTIFICATION;
-		packet[3] = 4;
+		packet[2] = mei;
+		packet[3] = code;
 		packet[4] = num;
 		packetlen = 5;
 		do_packet();
-		// the object length comes from the device, check it against the received data
-		if (packetlen < 10 || 10 + packet[9] > packetlen) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
+		// address, function, MEI type, code, conformity level, more follows,
+		// next object id, number of objects, then id, length and value per object
+		if (packetlen < 8 || packet[2] != mei || packet[3] != code) {
+			throw Error(S + "wrong device identification response, " + (int)packetlen + " bytes", 0, address, IP, Port);
 		}
-		tmpstr[1] = 0;
-		for (i = 0; i < packet[9]; i++) {
-			tmpstr[0] = packet[10 + i];
-			ret += tmpstr;
+		const int numobjects = packet[7];
+		int pos = 8;
+		for (int o = 0; o < numobjects; o++) {
+			// the object length comes from the device, check it against the received data
+			if (pos + 2 > packetlen || pos + 2 + packet[pos + 1] > packetlen) {
+				throw Error(S + "wrong response size in device identification object " + o, 0, address, IP, Port);
+			}
+			const uint8_t id = packet[pos];
+			const int len = packet[pos + 1];
+			String value;
+			for (int x = 0; x < len; x++) {
+				// a String is NUL terminated, devices may pad their values with NUL
+				if (packet[pos + 2 + x] != 0) {
+					value.push_back((char)packet[pos + 2 + x]);
+				}
+			}
+			objects[id] = value;
+			pos += 2 + len;
 		}
-		mutex.unlock();
+		// additional bytes after the last object are ignored
+		next = packet[6];
+		return (packet[5] == 0xff);
+	}
 
-		return ret;
+	String
+	Modbus::identification(uint8_t address, uint8_t num) {
+		return identification_object(address, READ_DEVICE_IDENTIFICATION, num);
+	}
+
+	String
+	Modbus::identification_legacy(uint8_t address, uint8_t num) {
+		return identification_object(address, READ_DEVICE_IDENTIFICATION_LEGACY, num);
+	}
+
+	AArray<String, uint8_t>
+	Modbus::identification_stream(uint8_t address, uint8_t category) {
+		return identification_objects(address, READ_DEVICE_IDENTIFICATION, category);
+	}
+
+	AArray<String, uint8_t>
+	Modbus::identification_stream_legacy(uint8_t address, uint8_t category) {
+		return identification_objects(address, READ_DEVICE_IDENTIFICATION_LEGACY, category);
+	}
+
+	String
+	Modbus::identification_object(uint8_t address, uint8_t mei, uint8_t num) {
+		AArray<String, uint8_t> objects;
+		uint8_t next;
+		Mutex::Guard mutex(mtx_bus);
+		identification_request(address, mei, 4, num, objects, next);
+		mutex.unlock();
+		if (!objects.exists(num)) {
+			throw Error(S + "device identification object " + (int)num + " missing in response", 0, address, IP, Port);
+		}
+		return objects[num];
+	}
+
+	AArray<String, uint8_t>
+	Modbus::identification_objects(uint8_t address, uint8_t mei, uint8_t category) {
+		// 1: basic (0x00-0x02), 2: regular (up to 0x7f), 3: extended (up to 0xff)
+		if (category < 1 || category > 3) {
+			throw Error(S + "identification_stream: invalid category " + (int)category + ", allowed is 1..3", 0, address, IP, Port);
+		}
+		AArray<String, uint8_t> objects;
+		uint8_t num = 0;
+		Mutex::Guard mutex(mtx_bus);
+		// a response may not hold all objects, the device then sets more follows
+		// and names the object id to continue with, the loop is bounded in case
+		// a broken device keeps on asking for more
+		for (int request = 0; request < 256; request++) {
+			uint8_t next;
+			const int before = objects.size();
+			if (!identification_request(address, mei, category, num, objects, next)) {
+				mutex.unlock();
+				return objects;
+			}
+			if (objects.size() == before) {
+				throw Error(S + "device identification: more follows without new objects", 0, address, IP, Port);
+			}
+			num = next;
+		}
+		throw Error(S + "device identification: too many follow-up requests", 0, address, IP, Port);
 	}
 
 	void
@@ -539,9 +628,7 @@ namespace bwct
 		packet[7] = orval & 0xff;
 		packetlen = 8;
 		do_packet();
-		if (packetlen < 8) {
-			throw Error(String("wrong response size"), 0, address, IP, Port);
-		}
+		check_response_length(address, 8);
 		// TODO: fall back to read-modify-write
 		mutex.unlock();
 	}

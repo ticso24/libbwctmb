@@ -51,6 +51,12 @@ namespace bwct
 
 		void do_packet();
 		void reconnect();
+		void check_quantity(uint8_t address, const char* func, int count, int max);
+		void check_read_response(uint8_t address, int bytecount);
+		void check_response_length(uint8_t address, int len);
+		bool identification_request(uint8_t address, uint8_t mei, uint8_t code, uint8_t num, AArray<String, uint8_t>& objects, uint8_t& next);
+		String identification_object(uint8_t address, uint8_t mei, uint8_t num);
+		AArray<String, uint8_t> identification_objects(uint8_t address, uint8_t mei, uint8_t category);
 
 	public:
 		class Error : public bwct::Error {
@@ -118,7 +124,18 @@ namespace bwct
 		SArray<uint16_t> read_holding_registers(uint8_t address, uint16_t num, uint16_t count);
 		void write_register(uint8_t address, uint16_t num, uint16_t val);
 		void write_registers(uint8_t address, uint16_t num, SArray<uint16_t> val);
+		// Read Device Identification (0x2B/0x0E) of one object
+		// (0: VendorName, 1: ProductCode, 2: MajorMinorRevision, ...)
 		String identification(uint8_t address, uint8_t num);
+		// all identification objects of a category: 1 basic, 2 regular, 3 extended,
+		// keyed by object id
+		AArray<String, uint8_t> identification_stream(uint8_t address, uint8_t category = 1);
+		// the same with MEI type 0x0d, which older BWCT devices (and this library
+		// before) use instead of 0x0e; a device that does not know the requested
+		// MEI type answers with a Modbus exception (Error::get_errno() != 0), so
+		// try the standard variant first and fall back to the legacy one
+		String identification_legacy(uint8_t address, uint8_t num);
+		AArray<String, uint8_t> identification_stream_legacy(uint8_t address, uint8_t category = 1);
 		void mask_write_register(uint8_t address, uint16_t num, uint16_t andval, uint16_t orval);
 		SArray<uint16_t> read_write_registers(uint8_t address, uint16_t rnum, uint16_t count, uint16_t wnum, SArray<uint16_t> val);
 		void bwct_set_address(uint8_t address, uint8_t naddress, String serial);
