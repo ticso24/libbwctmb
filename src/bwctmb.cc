@@ -37,25 +37,26 @@
 
 namespace bwct
 {
-	// Modbus function codes as typed constants instead of macros
+	// Modbus function codes as typed constants instead of macros,
+	// not every function is implemented (yet)
 	static constexpr uint8_t READ_COILS = 0x01;
 	static constexpr uint8_t READ_DISCRETE_INPUTS = 0x02;
 	static constexpr uint8_t READ_HOLDING_REGISTERS = 0x03;
 	static constexpr uint8_t READ_INPUT_REGISTERS = 0x04;
 	static constexpr uint8_t WRITE_SINGLE_COIL = 0x05;
 	static constexpr uint8_t WRITE_SINGLE_REGISTER = 0x06;
-	static constexpr uint8_t READ_EXCEPTION_STATUS = 0x07;
-	static constexpr uint8_t DIAGNOSTICS = 0x08;
-	static constexpr uint8_t GET_COMM_EVENT_COUNTER = 0x0b;
-	static constexpr uint8_t GET_COMM_EVENT_LOG = 0x0c;
+	[[maybe_unused]] static constexpr uint8_t READ_EXCEPTION_STATUS = 0x07;
+	[[maybe_unused]] static constexpr uint8_t DIAGNOSTICS = 0x08;
+	[[maybe_unused]] static constexpr uint8_t GET_COMM_EVENT_COUNTER = 0x0b;
+	[[maybe_unused]] static constexpr uint8_t GET_COMM_EVENT_LOG = 0x0c;
 	static constexpr uint8_t WRITE_MULTIPLE_COILS = 0x0f;
 	static constexpr uint8_t WRITE_MULTIPLE_REGISTERS = 0x10;
-	static constexpr uint8_t REPORT_SLAVE_ID = 0x11;
-	static constexpr uint8_t READ_FILE_RECORD = 0x14;
-	static constexpr uint8_t WRITE_FILE_RECORD = 0x15;
+	[[maybe_unused]] static constexpr uint8_t REPORT_SLAVE_ID = 0x11;
+	[[maybe_unused]] static constexpr uint8_t READ_FILE_RECORD = 0x14;
+	[[maybe_unused]] static constexpr uint8_t WRITE_FILE_RECORD = 0x15;
 	static constexpr uint8_t MASK_WRITE_REGISTER = 0x16;
 	static constexpr uint8_t READ_WRITE_MULTIPLE_REGISTERS = 0x17;
-	static constexpr uint8_t READ_FIFO_QUEUE = 0x18;
+	[[maybe_unused]] static constexpr uint8_t READ_FIFO_QUEUE = 0x18;
 	static constexpr uint8_t ENCAPSULATED_INTERFACE_TRANSPORT = 0x2b;
 	// MEI type of Read Device Identification as the Modbus specification defines it
 	static constexpr uint8_t READ_DEVICE_IDENTIFICATION = 0x0e;
