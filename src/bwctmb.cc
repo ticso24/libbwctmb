@@ -583,7 +583,7 @@ namespace bwct
 		Mutex::Guard mutex(mtx_bus);
 		identification_request(address, mei, 4, num, objects, next);
 		mutex.unlock();
-		if (!objects.exists(num)) {
+		if (!objects.contains(num)) {
 			throw Error(S + "device identification object " + (int)num + " missing in response", 0, address, IP, Port);
 		}
 		return objects[num];
