@@ -66,7 +66,7 @@ namespace bwct
 			String IP;
 			String Port;
 			Error(const String& nmsg, uint8_t nmb_error, uint8_t naddress, const String& nIP, const String& nPort, const String& nrequest = "")
-			    : bwct::Error("") {
+			    : bwct::Error("", false) {
 				mb_error = nmb_error;
 				address = naddress;
 				IP = nIP;
@@ -76,9 +76,12 @@ namespace bwct
 					fill = " ";
 				}
 				msg = S + "MB " + naddress + "@[" + nIP + "]:" + nPort + ": " + nrequest + fill + nmsg;
+
+				// the base class would log the still empty message
+				syslog(LOG_INFO, "Error thrown: %s", msg.c_str());
 			}
 			Error(const char* nmsg, uint8_t nmb_error, uint8_t naddress, const String& nIP, const String& nPort, const String& nrequest = "")
-			    : bwct::Error("") {
+			    : bwct::Error("", false) {
 				mb_error = nmb_error;
 				address = naddress;
 				IP = nIP;
@@ -88,6 +91,9 @@ namespace bwct
 					fill = " ";
 				}
 				msg = S + "MB " + naddress + "@[" + nIP + "]:" + nPort + ": " + nrequest + fill + nmsg;
+
+				// the base class would log the still empty message
+				syslog(LOG_INFO, "Error thrown: %s", msg.c_str());
 			}
 			uint8_t get_errno() {
 				return mb_error;
