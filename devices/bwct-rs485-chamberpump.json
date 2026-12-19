@@ -1,0 +1,16 @@
+{
+	"_comment": "BWCT RS485-Chamberpump, trigger levels and start can only be written",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-Chamberpump"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "adc", "table": "input", "addr": 0, "count": 4},
+		{"name": "state", "table": "input", "addr": 4, "enum": {"0": "idle", "1": "filling", "2": "full", "3": "emptying", "4": "empty", "5": "unknown", "default": ""}},
+		{"name": "statenum", "table": "input", "addr": 4},
+		{"name": "cyclecounter", "table": "input", "addr": 5, "type": "u32", "words": "lo-hi"},
+		{"name": "cycletime", "table": "input", "addr": 7, "type": "u32", "words": "lo-hi"},
+		{"name": "triggerlevel_top", "table": "holding", "addr": 0, "writeonly": true},
+		{"name": "triggerlevel_bottom", "table": "holding", "addr": 1, "writeonly": true},
+		{"name": "auto_start", "table": "coil", "addr": 0, "writeonly": true},
+		{"name": "start_trigger", "table": "coil", "addr": 1, "writeonly": true}
+	]
+}

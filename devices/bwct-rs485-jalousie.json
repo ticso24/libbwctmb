@@ -1,0 +1,9 @@
+{
+	"_comment": "BWCT 3x jalousie actor with 8 inputs",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "MB 3x jalousie actor / 8ch input"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "input", "table": "discrete", "addr": 0, "count": 8},
+		{"name": "relay", "table": "coil", "addr": 0, "count": 6, "writable": true}
+	]
+}

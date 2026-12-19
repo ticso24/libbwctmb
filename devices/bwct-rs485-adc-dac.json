@@ -1,0 +1,13 @@
+{
+	"_comment": "BWCT MB ADC DAC: ADC 1.1 V reference, 10 bit, 1:11 divider; DAC 2.048 V reference, 12 bit, x11",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "MB ADC DAC"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": ["adc", 0], "table": "input", "addr": 2, "scale": "/1024 *1.1 *11", "digits": 3},
+		{"name": ["adc", 1], "table": "input", "addr": 1, "scale": "/1024 *1.1 *11", "digits": 3},
+		{"name": ["adc", 2], "table": "input", "addr": 8, "scale": "/1024 *1.1 *11", "digits": 3},
+		{"name": ["adc", 3], "table": "input", "addr": 7, "scale": "/1024 *1.1 *11", "digits": 3},
+		{"name": "ref", "table": "input", "addr": 9},
+		{"name": "dac", "table": "holding", "addr": 0, "count": 2, "writable": true, "scale": "/4096 *2.048 *11", "digits": 3}
+	]
+}

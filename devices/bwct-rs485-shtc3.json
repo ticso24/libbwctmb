@@ -1,0 +1,8 @@
+{
+	"_comment": "BWCT RS485 SHTC3 temperature/humidity sensor",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-SHTC3"},
+	"points": [
+		{"name": ["SHTC3", 0, "temperature"], "table": "input", "addr": 0, "type": "s16", "div": 10, "digits": 1},
+		{"name": ["SHTC3", 0, "humidity"], "table": "input", "addr": 1, "div": 10, "digits": 1}
+	]
+}

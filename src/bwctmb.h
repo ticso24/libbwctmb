@@ -142,6 +142,10 @@ namespace bwct
 		// try the standard variant first and fall back to the legacy one
 		String identification_legacy(uint8_t address, uint8_t num);
 		AArray<String, uint8_t> identification_stream_legacy(uint8_t address, uint8_t category = 1);
+		// one object with both MEI types: legacy says which one to try first,
+		// afterwards the one that answered; the other one is only tried after
+		// an exception response, not after a timeout
+		String identification_auto(uint8_t address, uint8_t num, bool& legacy);
 		void mask_write_register(uint8_t address, uint16_t num, uint16_t andval, uint16_t orval);
 		SArray<uint16_t> read_write_registers(uint8_t address, uint16_t rnum, uint16_t count, uint16_t wnum, SArray<uint16_t> val);
 		void bwct_set_address(uint8_t address, uint8_t naddress, String serial);

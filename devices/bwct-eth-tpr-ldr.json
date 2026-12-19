@@ -1,0 +1,13 @@
+{
+	"_comment": "BWCT Ethernet-MB twin power relay with 4 inputs, counters, LDR and DS18B20 sensors configured per device with \"DS18B20\"",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "Ethernet-MB RS485 / twin power relay / 4ch input / LDR / DS18B20"},
+	"limits": {"write_functions": [5, 6]},
+	"handler": "ds18b20",
+	"points": [
+		{"name": "input", "table": "discrete", "addr": 0, "count": 4},
+		{"name": "relay", "table": "coil", "addr": 0, "count": 2, "writable": true},
+		{"name": ["counters", 0], "table": "input", "addr": 0, "count": 4},
+		{"name": ["counters", 4], "table": "input", "addr": 6, "count": 4, "type": "u32", "words": "lo-hi"},
+		{"name": "ldrs", "table": "input", "addr": 4, "count": 2}
+	]
+}

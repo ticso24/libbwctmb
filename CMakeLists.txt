@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 
 project("bwctmb"
-	VERSION 0.23
+	VERSION 0.24
 )
 
 set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -19,15 +19,30 @@ target_link_libraries(${PROJECT_NAME} PUBLIC bwct::bwct)
 target_sources(${PROJECT_NAME}
 	PRIVATE
 		src/bwctmb.cc
+		src/mbdevice.cc
+		src/mbdevice_bwct.cc
 )
 
 set(public_headers
 	src/bwctmb.h
+	src/mbdevice.h
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES PUBLIC_HEADER "${public_headers}")
 
 include(GNUInstallDirs)
+
+# shipped device files and the directory for local ones, see devices/README.md
+target_compile_definitions(${PROJECT_NAME}
+	PRIVATE
+		BWCTMB_DEVICE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/bwctmb/devices"
+		BWCTMB_LOCAL_DEVICE_DIR="${CMAKE_INSTALL_FULL_SYSCONFDIR}/bwctmb/devices"
+)
+install(DIRECTORY devices/
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bwctmb/devices
+	FILES_MATCHING PATTERN "*.json" PATTERN "*.md"
+)
+install(DIRECTORY DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/bwctmb/devices)
 
 # install the target and create export-set
 install(TARGETS ${PROJECT_NAME}

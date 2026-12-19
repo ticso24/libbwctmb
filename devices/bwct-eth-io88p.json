@@ -1,0 +1,6 @@
+{
+	"_comment": "BWCT ETH-IO88P: ETH-IO88 with DS18B20 sensors, configured per device with \"DS18B20\"",
+	"include": "bwct-eth-io88.json",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": ["ETH-IO88P", "ETH-IO88FP"]},
+	"handler": "ds18b20"
+}

@@ -1,0 +1,13 @@
+{
+	"_comment": "Trucki SUN1000/SUN2000 inverter interface",
+	"match": {"vendor": "Trucki", "product": ["SUN1000", "SUN2000"]},
+	"limits": {"read_registers": 8, "max_gap": 2, "write_functions": [6]},
+	"points": [
+		{"name": "set power", "table": "holding", "addr": 0, "div": 10, "digits": 1, "writable": true},
+		{"name": "output power", "table": "holding", "addr": 1, "div": 10, "digits": 1},
+		{"name": "grid voltage", "table": "holding", "addr": 2, "div": 10, "digits": 1},
+		{"name": "battery voltage", "table": "holding", "addr": 3, "div": 10, "digits": 1},
+		{"name": "DAC value", "table": "holding", "addr": 4},
+		{"name": "temperature", "table": "holding", "addr": 7}
+	]
+}

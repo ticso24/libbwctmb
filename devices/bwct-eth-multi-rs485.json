@@ -1,0 +1,5 @@
+{
+	"_comment": "BWCT ETH-MULTI-RS485 gateway, it has no own values",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "ETH-MULTI-RS485"},
+	"points": []
+}

@@ -1,0 +1,9 @@
+{
+	"_comment": "BWCT RS485 conductive level sensor with 4 outputs",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-conductive-level"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "adc", "table": "input", "addr": 0, "count": 4},
+		{"name": "output", "table": "coil", "addr": 0, "count": 4, "writable": true}
+	]
+}

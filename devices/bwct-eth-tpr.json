@@ -1,0 +1,9 @@
+{
+	"_comment": "BWCT Ethernet-MB twin power relay with 4 inputs",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "Ethernet-MB twin power relay / 4ch input"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "input", "table": "discrete", "addr": 0, "count": 4},
+		{"name": "relay", "table": "coil", "addr": 0, "count": 2, "writable": true}
+	]
+}

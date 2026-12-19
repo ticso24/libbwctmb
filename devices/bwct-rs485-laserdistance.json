@@ -1,0 +1,8 @@
+{
+	"_comment": "BWCT RS485 laser distance and weight",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-Laserdistance-Weight"},
+	"points": [
+		{"name": "weight", "table": "input", "addr": 0, "count": 1, "type": "s32", "words": "lo-hi"},
+		{"name": "distance", "table": "input", "addr": 2, "count": 1}
+	]
+}

@@ -1,0 +1,15 @@
+{
+	"_comment": "BWCT ETH-IO88: 8 inputs with counters, 8 outputs with PWM",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": ["ETH-IO88", "ETH-IO88F"]},
+	"limits": {"max_gap": 0, "write_functions": [5, 6]},
+	"points": [
+		{"name": "input", "table": "discrete", "addr": 0, "count": 8},
+		{"name": "output", "table": "coil", "addr": 0, "count": 8, "writable": true},
+		{"name": "pwm_enable", "table": "coil", "addr": 8, "count": 8, "writable": true},
+		{"name": "pwm_value", "table": "holding", "addr": 0, "count": 8, "writable": true},
+		{"name": "pwm_max", "table": "holding", "addr": 8, "count": 8, "writable": true},
+		{"name": "counter", "table": "input", "addr": 0, "count": 8, "type": "u64", "words": "lo-hi", "min_version": "0.7"},
+		{"name": "counttime", "table": "input", "addr": 32, "count": 8, "type": "u32", "words": "lo-hi", "div": 10000, "digits": 2, "min_version": "0.8"},
+		{"name": "counttime_timer", "table": "input", "addr": 48, "count": 8, "type": "u32", "words": "lo-hi", "div": 10000, "digits": 2, "min_version": "0.10"}
+	]
+}

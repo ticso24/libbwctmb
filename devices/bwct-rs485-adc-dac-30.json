@@ -1,0 +1,13 @@
+{
+	"_comment": "BWCT MB ADC DAC-30: like MB ADC DAC with a 560/10560 input divider",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "MB ADC DAC-30"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": ["adc", 0], "table": "input", "addr": 2, "scale": "/1024 *1.1 *10560 /560", "digits": 3},
+		{"name": ["adc", 1], "table": "input", "addr": 1, "scale": "/1024 *1.1 *10560 /560", "digits": 3},
+		{"name": ["adc", 2], "table": "input", "addr": 8, "scale": "/1024 *1.1 *10560 /560", "digits": 3},
+		{"name": ["adc", 3], "table": "input", "addr": 7, "scale": "/1024 *1.1 *10560 /560", "digits": 3},
+		{"name": "ref", "table": "input", "addr": 9},
+		{"name": "dac", "table": "holding", "addr": 0, "count": 2, "writable": true, "scale": "/4096 *2.048 *11", "digits": 3}
+	]
+}

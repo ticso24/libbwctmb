@@ -1,0 +1,6 @@
+{
+	"_comment": "BWCT 125kHz RFID reader, the key is a variable length hex string, read by a handler",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": ["125kHz RFID Reader / Display", "125kHz RFID Reader / Writer-Beta"]},
+	"handler": "rfid125_key",
+	"points": []
+}

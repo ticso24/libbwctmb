@@ -1,0 +1,10 @@
+{
+	"_comment": "BWCT RS485-IO88: 8 inputs, 8 outputs, PWM values can only be written",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-IO88"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "input", "table": "discrete", "addr": 0, "count": 8},
+		{"name": "output", "table": "coil", "addr": 0, "count": 8, "writable": true},
+		{"name": "pwm", "table": "holding", "addr": 0, "count": 8, "writeonly": true}
+	]
+}

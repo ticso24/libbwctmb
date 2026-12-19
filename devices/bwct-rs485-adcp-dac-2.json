@@ -1,0 +1,9 @@
+{
+	"_comment": "BWCT RS485-ADCP-DAC-2: RS485-ADC-DAC-2 with a 22 bit ADC on a 1.65 V range",
+	"include": "bwct-rs485-adc-dac-2.json",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-ADCP-DAC-2"},
+	"limits": {"write_functions": [5, 6]},
+	"points": [
+		{"name": "adc2", "table": "input", "addr": 5, "count": 4, "type": "s32", "words": "lo-hi", "scale": "/4194304 *1.65 *11", "digits": 3}
+	]
+}

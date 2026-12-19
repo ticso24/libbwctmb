@@ -1,0 +1,11 @@
+{
+	"_comment": "BWCT RS485-Valve, temperature = 27 - (raw * 3.3 / 32768 - 0.706) / 0.001721",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-Valve"},
+	"limits": {"max_gap": 3, "write_functions": [5, 6]},
+	"points": [
+		{"name": "speed", "table": "holding", "addr": 0, "writable": true},
+		{"name": "position", "table": "holding", "addr": 1, "type": "s16", "div": 100, "digits": 2, "writable": true},
+		{"name": "sensor_position", "table": "input", "addr": 0, "type": "s16", "div": 100, "digits": 2},
+		{"name": "temperature", "table": "input", "addr": 4, "type": "s16", "scale": "*3.3 /32768 -0.706 /0.001721 *-1 +27", "digits": 2}
+	]
+}

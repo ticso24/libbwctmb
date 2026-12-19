@@ -566,6 +566,32 @@ namespace bwct
 		return identification_object(address, READ_DEVICE_IDENTIFICATION_LEGACY, num);
 	}
 
+	String
+	Modbus::identification_auto(uint8_t address, uint8_t num, bool& legacy) {
+		int firstcode = 0;
+		for (int attempt = 0; attempt < 2; attempt++) {
+			const bool leg = (attempt == 0) ? legacy : !legacy;
+			try {
+				String ret = leg ? identification_legacy(address, num) : identification(address, num);
+				legacy = leg;
+				return ret;
+			} catch (Error& e) {
+				if (e.get_errno() == 0) {
+					// no exception response (timeout, broken answer)
+					throw;
+				}
+				if (attempt == 0) {
+					firstcode = e.get_errno();
+				} else {
+					throw Error(S + "device identification of object " + (int)num + " refused, exception " +
+					    firstcode + " with MEI type " + (leg ? "0x0e" : "0x0d") + ", " + (int)e.get_errno() +
+					    " with " + (leg ? "0x0d" : "0x0e"), e.get_errno(), address, IP, Port);
+				}
+			}
+		}
+		throw Error("device identification: not reached", 0, address, IP, Port);
+	}
+
 	AArray<String, uint8_t>
 	Modbus::identification_stream(uint8_t address, uint8_t category) {
 		return identification_objects(address, READ_DEVICE_IDENTIFICATION, category);

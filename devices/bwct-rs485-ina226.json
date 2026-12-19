@@ -1,0 +1,8 @@
+{
+	"_comment": "BWCT RS485-INA226: bus voltage 1.25 mV/bit, shunt voltage 2.5 uV/bit",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-INA226"},
+	"points": [
+		{"name": ["shunts", 0, "voltage"], "table": "input", "addr": 0, "type": "s32", "words": "lo-hi", "scale": "/1.25 /1000", "digits": 6},
+		{"name": ["shunts", 0, "shunt_voltage"], "table": "input", "addr": 2, "type": "s32", "words": "lo-hi", "scale": "/2.5 /1000 /1000", "digits": 6}
+	]
+}
