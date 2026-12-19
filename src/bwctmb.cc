@@ -714,7 +714,7 @@ namespace bwct
 		uint8_t pagedata[64];
 
 		firmware.open(fwpath);
-		int retries = 0;
+		int page_retries = 0;
 		int retries_sum = 0;
 
 		Mutex::Guard mutex(mtx_bus);
@@ -731,7 +731,7 @@ namespace bwct
 		memset(pagedata, 0xff, sizeof(pagedata));
 		while ((pagesize = firmware.read(pagedata, 64)) > 0) {
 			bool written = 0;
-			retries = 0;
+			page_retries = 0;
 			do {
 				try {
 					packet[0] = address;
@@ -742,10 +742,10 @@ namespace bwct
 					// always a full page, a short last page is padded in pagedata
 					bcopy(pagedata, &packet[4], sizeof(pagedata));
 					packetlen += sizeof(pagedata);
-					if (retries == 0) {
+					if (page_retries == 0) {
 						printf("sending pagedata %i\n", fwaddress);
 					} else {
-						printf("sending pagedata %i retry %i\n", fwaddress, retries);
+						printf("sending pagedata %i retry %i\n", fwaddress, page_retries);
 					}
 					do_packet();
 
@@ -759,9 +759,9 @@ namespace bwct
 					written = true;
 					memset(pagedata, 0xff, sizeof(pagedata));
 				} catch (...) {
-					retries++;
+					page_retries++;
 					retries_sum++;
-					if (retries > 4) {
+					if (page_retries > 4) {
 						throw;
 					}
 				}
