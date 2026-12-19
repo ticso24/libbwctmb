@@ -1083,8 +1083,8 @@ namespace bwct
 		{
 			std::vector<std::pair<int, SArray<T>>> ret;
 			for (const auto& [addr, val] : values) {
-				if (ret.empty() || ret.back().first + ret.back().second.size() != addr ||
-				    ret.back().second.size() >= maxlen) {
+				if (ret.empty() || ret.back().first + (int)ret.back().second.size() != addr ||
+				    (int)ret.back().second.size() >= maxlen) {
 					ret.push_back({ addr, SArray<T>() });
 				}
 				ret.back().second.push_back(val);
@@ -1126,8 +1126,8 @@ namespace bwct
 				} else if (wf.count(16)) {
 					mb.write_registers(address, start, data);
 				} else {
-					for (int i = 0; i < data.size(); i++) {
-						mb.write_register(address, start + i, data[i]);
+					for (size_t i = 0; i < data.size(); i++) {
+						mb.write_register(address, start + (int)i, data[i]);
 					}
 				}
 			}
@@ -1137,8 +1137,8 @@ namespace bwct
 				} else if (wf.count(15)) {
 					mb.write_coils(address, start, data);
 				} else {
-					for (int i = 0; i < data.size(); i++) {
-						mb.write_coil(address, start + i, data[i]);
+					for (size_t i = 0; i < data.size(); i++) {
+						mb.write_coil(address, start + (int)i, data[i]);
 					}
 				}
 			}
