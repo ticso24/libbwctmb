@@ -68,7 +68,13 @@ namespace bwct
 	static constexpr uint8_t VENDOR_PAGEDATA = 0x43;
 	static constexpr uint8_t VENDOR_WRITE_PAGE = 0x44;
 	static constexpr uint8_t VENDOR_RESET = 0x45;
+	// combined PAGEDATA + WRITE_PAGE with 32 bit address, only sent to
+	// devices which announce it in their VENDOR_BOOTLOADER response
+	static constexpr uint8_t VENDOR_PAGEDATA_WRITE = 0x46;
 	static constexpr uint8_t VENDOR_BOOTLOADER = 0x49;
+	// largest block for VENDOR_PAGEDATA_WRITE: unit + function + 4 byte
+	// address + data must fit into the 8 bit length of the MBAP header
+	static constexpr size_t FW_MAX_BLOCK = 240;
 
 	void
 	Modbus::do_packet() {
@@ -710,8 +716,11 @@ namespace bwct
 	Modbus::bwct_fw_update(uint8_t address, const String& fwpath) {
 		File firmware;
 		ssize_t pagesize;
-		uint16_t fwaddress = 0;
-		uint8_t pagedata[64];
+		uint32_t fwaddress = 0;
+		uint8_t pagedata[FW_MAX_BLOCK];
+		// classic BWCT bootloader: 64 byte pages, PAGEDATA + WRITE_PAGE
+		size_t blocksize = 64;
+		bool combined = false;
 
 		firmware.open(fwpath);
 		int page_retries = 0;
@@ -723,39 +732,79 @@ namespace bwct
 			packet[1] = VENDOR_BOOTLOADER;
 			packetlen = 2;
 			do_packet();
+			// Newer devices answer with their capabilities:
+			//   'B' 'W' <protocol version> <max block, 16 bit>
+			// Older devices answer without data, with an exception or
+			// not at all (reboot into the bootloader) - they keep the
+			// classic 64 byte pages.
+			if (packetlen >= 7 && packet[2] == 'B' && packet[3] == 'W' &&
+			    packet[4] >= 1) {
+				size_t maxblock = static_cast<size_t>(packet[5]) << 8 | packet[6];
+				if (maxblock > sizeof(pagedata)) {
+					maxblock = sizeof(pagedata);
+				}
+				maxblock &= ~static_cast<size_t>(3);
+				if (maxblock >= 64) {
+					blocksize = maxblock;
+					combined = true;
+					printf("device supports combined pages of %zu bytes\n", blocksize);
+				}
+			}
 		} catch (std::exception& e) {
 			fprintf(stderr, "Error: %s - ignoring\n", e.what());
 		}
 
 		// pad a short last page with 0xff (erased flash), not with the previous page
 		memset(pagedata, 0xff, sizeof(pagedata));
-		while ((pagesize = firmware.read(pagedata, 64)) > 0) {
+		while ((pagesize = firmware.read(pagedata, blocksize)) > 0) {
 			bool written = 0;
 			page_retries = 0;
 			do {
 				try {
-					packet[0] = address;
-					packet[1] = VENDOR_PAGEDATA;
-					packet[2] = fwaddress >> 8;
-					packet[3] = fwaddress & 0xff;
-					packetlen = 4;
-					// always a full page, a short last page is padded in pagedata
-					bcopy(pagedata, &packet[4], sizeof(pagedata));
-					packetlen += sizeof(pagedata);
-					if (page_retries == 0) {
-						printf("sending pagedata %i\n", fwaddress);
+					if (combined) {
+						// one request per block, 32 bit address: a
+						// retry of an already written block is
+						// acknowledged by the device without writing
+						packet[0] = address;
+						packet[1] = VENDOR_PAGEDATA_WRITE;
+						packet[2] = fwaddress >> 24;
+						packet[3] = (fwaddress >> 16) & 0xff;
+						packet[4] = (fwaddress >> 8) & 0xff;
+						packet[5] = fwaddress & 0xff;
+						bcopy(pagedata, &packet[6], blocksize);
+						packetlen = 6 + blocksize;
+						if (page_retries == 0) {
+							printf("sending page %u\n", static_cast<unsigned>(fwaddress));
+						} else {
+							printf("sending page %u retry %i\n", static_cast<unsigned>(fwaddress), page_retries);
+						}
+						do_packet();
 					} else {
-						printf("sending pagedata %i retry %i\n", fwaddress, page_retries);
+						// classic protocol: 16 bit address (wraps like before)
+						uint16_t addr16 = fwaddress & 0xffff;
+						packet[0] = address;
+						packet[1] = VENDOR_PAGEDATA;
+						packet[2] = addr16 >> 8;
+						packet[3] = addr16 & 0xff;
+						packetlen = 4;
+						// always a full page, a short last page is padded in pagedata
+						bcopy(pagedata, &packet[4], blocksize);
+						packetlen += blocksize;
+						if (page_retries == 0) {
+							printf("sending pagedata %i\n", addr16);
+						} else {
+							printf("sending pagedata %i retry %i\n", addr16, page_retries);
+						}
+						do_packet();
+
+						packet[0] = address;
+						packet[1] = VENDOR_WRITE_PAGE;
+						packetlen = 2;
+						printf("writing pagedata %i\n", addr16);
+						do_packet();
 					}
-					do_packet();
 
-					packet[0] = address;
-					packet[1] = VENDOR_WRITE_PAGE;
-					packetlen = 2;
-					printf("writing pagedata %i\n", fwaddress);
-					do_packet();
-
-					fwaddress += 64;
+					fwaddress += blocksize;
 					written = true;
 					memset(pagedata, 0xff, sizeof(pagedata));
 				} catch (...) {
