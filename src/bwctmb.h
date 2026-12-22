@@ -148,7 +148,7 @@ namespace bwct
 		String identification_auto(uint8_t address, uint8_t num, bool& legacy);
 		void mask_write_register(uint8_t address, uint16_t num, uint16_t andval, uint16_t orval);
 		SArray<uint16_t> read_write_registers(uint8_t address, uint16_t rnum, uint16_t count, uint16_t wnum, SArray<uint16_t> val);
-		void bwct_set_address(uint8_t address, uint8_t naddress, String serial);
+		void bwct_set_address(uint8_t address, uint8_t naddress, const String& serial);
 		String bwct_read_magcard(uint8_t address);
 		void bwct_fw_update(uint8_t address, const String& fwpath);
 	};

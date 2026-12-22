@@ -661,7 +661,7 @@ namespace bwct
 	}
 
 	void
-	Modbus::bwct_set_address(uint8_t address, uint8_t naddress, String serial) {
+	Modbus::bwct_set_address(uint8_t address, uint8_t naddress, const String& serial) {
 		Mutex::Guard mutex(mtx_bus);
 		packet[0] = address;
 		packet[1] = VENDOR_SET_ADDRESS;
