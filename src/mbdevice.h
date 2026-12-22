@@ -227,7 +227,7 @@ namespace bwct
 	public:
 		// $XDG_CACHE_HOME/bwctmb or ~/.cache/bwctmb, empty if neither is set
 		static String default_dir();
-		explicit DeviceCache(const String& ndir = default_dir()) : dir(ndir) {
+		explicit DeviceCache(String ndir = default_dir()) : dir(std::move(ndir)) {
 		}
 		bool enabled() const {
 			return !dir.empty();
