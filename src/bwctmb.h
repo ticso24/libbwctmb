@@ -176,6 +176,11 @@ namespace bwct
 		String identification_auto(uint8_t address, uint8_t num, bool& legacy);
 		void mask_write_register(uint8_t address, uint16_t num, uint16_t andval, uint16_t orval);
 		SArray<uint16_t> read_write_registers(uint8_t address, uint16_t rnum, uint16_t count, uint16_t wnum, SArray<uint16_t> val);
+		// file records (functions 0x14 and 0x15): count registers of a file,
+		// beginning with a record number; one request can read up to 121 and
+		// write up to 122 registers
+		SArray<uint16_t> read_file_record(uint8_t address, uint16_t file, uint16_t record, uint16_t count);
+		void write_file_record(uint8_t address, uint16_t file, uint16_t record, SArray<uint16_t> val);
 		// function 0x08, returns the data field of the answer; for the
 		// counters data must be 0
 		uint16_t diagnostics(uint8_t address, uint16_t subfunction, uint16_t data = 0);

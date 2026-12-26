@@ -52,8 +52,10 @@ namespace bwct
 	static constexpr uint8_t WRITE_MULTIPLE_COILS = 0x0f;
 	static constexpr uint8_t WRITE_MULTIPLE_REGISTERS = 0x10;
 	[[maybe_unused]] static constexpr uint8_t REPORT_SLAVE_ID = 0x11;
-	[[maybe_unused]] static constexpr uint8_t READ_FILE_RECORD = 0x14;
-	[[maybe_unused]] static constexpr uint8_t WRITE_FILE_RECORD = 0x15;
+	static constexpr uint8_t READ_FILE_RECORD = 0x14;
+	static constexpr uint8_t WRITE_FILE_RECORD = 0x15;
+	// the only reference type of the file record functions
+	static constexpr uint8_t FILE_REFERENCE_TYPE = 0x06;
 	static constexpr uint8_t MASK_WRITE_REGISTER = 0x16;
 	static constexpr uint8_t READ_WRITE_MULTIPLE_REGISTERS = 0x17;
 	[[maybe_unused]] static constexpr uint8_t READ_FIFO_QUEUE = 0x18;
@@ -663,6 +665,69 @@ namespace bwct
 		do_packet();
 		check_response_length(address, 8);
 		// TODO: fall back to read-modify-write
+		mutex.unlock();
+	}
+
+	SArray<uint16_t>
+	Modbus::read_file_record(uint8_t address, uint16_t file, uint16_t record, uint16_t count) {
+		SArray<uint16_t> ret;
+		int i;
+
+		// Modbus limit: the response data length is at most 0xf5
+		check_quantity(address, "read_file_record", count, 121);
+		Mutex::Guard mutex(mtx_bus);
+		packet[0] = address;
+		packet[1] = READ_FILE_RECORD;
+		packet[2] = 7; // byte count, one sub-request
+		packet[3] = FILE_REFERENCE_TYPE;
+		packet[4] = file >> 8;
+		packet[5] = file & 0xff;
+		packet[6] = record >> 8;
+		packet[7] = record & 0xff;
+		packet[8] = count >> 8;
+		packet[9] = count & 0xff;
+		packetlen = 10;
+		do_packet();
+		// data length, then for the sub-request: length, reference type, values
+		check_read_response(address, 2 + count * 2);
+		if (packet[3] < 1 + count * 2 || packet[4] != FILE_REFERENCE_TYPE) {
+			throw Error(S + "read_file_record: wrong sub-response with length " + (int)packet[3] +
+			    " and reference type " + (int)packet[4], 0, address, IP, Port);
+		}
+		for (i = 0; i < count; i++) {
+			ret[i] = (uint16_t)packet[5 + 2 * i] << 8 | packet[6 + 2 * i];
+		}
+		mutex.unlock();
+
+		return ret;
+	}
+
+	void
+	Modbus::write_file_record(uint8_t address, uint16_t file, uint16_t record, SArray<uint16_t> val) {
+		int i;
+
+		// Modbus limit: the request data length is at most 0xfb (also keeps packet[] in bounds)
+		check_quantity(address, "write_file_record", val.max + 1, 122);
+		const uint16_t count = val.max + 1;
+		Mutex::Guard mutex(mtx_bus);
+		packet[0] = address;
+		packet[1] = WRITE_FILE_RECORD;
+		packet[2] = 7 + 2 * count; // byte count, one sub-request
+		packet[3] = FILE_REFERENCE_TYPE;
+		packet[4] = file >> 8;
+		packet[5] = file & 0xff;
+		packet[6] = record >> 8;
+		packet[7] = record & 0xff;
+		packet[8] = count >> 8;
+		packet[9] = count & 0xff;
+		for (i = 0; i < count; i++) {
+			packet[10 + 2 * i] = val[i] >> 8;
+			packet[11 + 2 * i] = val[i] & 0xff;
+		}
+		packetlen = 10 + 2 * count;
+		do_packet();
+		// the response is an echo of the request
+		check_response_length(address, 10 + 2 * count);
 		mutex.unlock();
 	}
 
