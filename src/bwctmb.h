@@ -180,8 +180,7 @@ namespace bwct
 		String bwct_read_magcard(uint8_t address);
 		void bwct_fw_update(uint8_t address, const String& fwpath);
 		// Firmware update over holding registers (0xF000 and up) for devices
-		// with MCUboot, e.g. the Zephyr based BWCT devices, which have it at
-		// address 255. The file is a signed MCUboot image (zephyr.signed.bin).
+		// with bootloader. The file is a signed firmware image (firmware.signed.bin).
 		// The device checks size and CRC and reboots into the new firmware,
 		// which is confirmed when it answers with the expected version. Without
 		// confirm it is a test run: the next reboot reverts to the old one

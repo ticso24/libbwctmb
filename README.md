@@ -39,9 +39,8 @@ if (dev.identify(mb)) {
 
   * `Modbus::bwct_fw_update()`: BWCT bootloader protocol with vendor function
     codes
-  * `Modbus::mbdfu_update()`: over holding registers, for devices with MCUboot
-    like the Zephyr based BWCT devices (address 255). Takes the signed image
-    (`zephyr.signed.bin`), the device checks size and CRC, MCUboot the
+  * `Modbus::mbdfu_update()`: over holding registers. Takes the signed image
+    (`firmware.signed.bin`), the device checks size and CRC, The bootloader the
     signature. The new firmware is confirmed when it answers with the expected
     version, otherwise the next reboot reverts to the old one.
     `mbdfu_status()` and `mbdfu_confirm()` are the single steps.
@@ -67,14 +66,14 @@ devices use to set their Modbus address.
 | 0xF00A | MAXBLOCK | R | data bytes per block, up to 242 |
 | 0xF00B | CONFIRMED | R | 1: confirmed, 0: test run |
 | 0xF00C | VERSION | R | major, minor, revision, build (32 bit) |
-| 0xF011 | SWAPTYPE | R | MCUboot swap type |
+| 0xF011 | SWAPTYPE | R | Bootloader swap type |
 | 0xF100 | DATA | W | offset (32 bit), followed by the data |
 
   * commands: 1 start, 2 check and request a test update, 3 check and request a
     permanent update, 4 abort, 5 confirm the running firmware, 6 reboot
   * states: 0 idle, 1 receiving, 2 update requested
   * errors: 1 size, 2 flash access, 3 offset, 4 incomplete, 5 CRC,
-    6 no MCUboot image, 7 MCUboot request, 8 denied, 9 wrong state
+    6 no Bootloader image, 7 Bootloader request, 8 denied, 9 wrong state
 
 An update writes SIZE and CRC, then command 1, all data blocks in ascending
 order, command 2 and command 6. The new firmware is confirmed with command 5.
