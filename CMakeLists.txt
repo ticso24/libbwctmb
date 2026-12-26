@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 
 project("bwctmb"
-	VERSION 0.24
+	VERSION 0.25
 )
 
 set(CMAKE_VERBOSE_MAKEFILE ON)

@@ -1743,6 +1743,14 @@ namespace bwct
 	}
 
 	void
+	DeviceCache::remove(const String& host, const String& port, uint8_t address) const
+	{
+		if (enabled()) {
+			unlink(path(host, port, address).c_str());
+		}
+	}
+
+	void
 	DeviceCache::save(const String& host, const String& port, const ModbusDevice& dev) const
 	{
 		if (!enabled()) {

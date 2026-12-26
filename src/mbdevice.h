@@ -235,6 +235,8 @@ namespace bwct
 		// false if there is no usable saved data
 		bool load(const String& host, const String& port, ModbusDevice& dev) const;
 		void save(const String& host, const String& port, const ModbusDevice& dev) const;
+		// forget the saved data, e.g. after a firmware update
+		void remove(const String& host, const String& port, uint8_t address) const;
 	};
 
 }

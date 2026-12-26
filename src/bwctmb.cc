@@ -826,5 +826,378 @@ namespace bwct
 		mutex.unlock();
 	}
 
-}
+	// Firmware update over holding registers with MCUboot, 32 bit values with the
+	// high word first:
+	//   0xF000 CTRL      write: command, read: state
+	//   0xF001 ERROR     last error, write 0 to clear
+	//   0xF002 SIZE      size of the image
+	//   0xF004 CRC       CRC-32 of the image
+	//   0xF006 WRITTEN   accepted bytes
+	//   0xF008 SLOTSIZE  size of the update slot
+	//   0xF00A MAXBLOCK  data bytes per block
+	//   0xF00B CONFIRMED running firmware is confirmed
+	//   0xF00C VERSION   major, minor, revision, build (32 bit)
+	//   0xF011 SWAPTYPE  not used here
+	//   0xF100 DATA      offset (32 bit) and data, only with function 0x10
+	static constexpr uint16_t MBDFU_CTRL = 0xf000;
+	static constexpr uint16_t MBDFU_ERROR = 0xf001;
+	static constexpr uint16_t MBDFU_DATA = 0xf100;
+	static constexpr uint16_t MBDFU_NUM_STATUS = 0x12;
 
+	static constexpr uint16_t MBDFU_CMD_START = 1;
+	static constexpr uint16_t MBDFU_CMD_FINISH_TEST = 2;
+	static constexpr uint16_t MBDFU_CMD_ABORT = 4;
+	static constexpr uint16_t MBDFU_CMD_CONFIRM = 5;
+	static constexpr uint16_t MBDFU_CMD_REBOOT = 6;
+
+	// function 0x10 takes up to 123 registers, two of them are the offset
+	static constexpr size_t MBDFU_MAX_BLOCK = (123 - 2) * 2;
+	// checking the whole image in the flash takes longer than usual requests
+	static constexpr uint16_t MBDFU_TIMEOUT = 10000;
+	static constexpr int MBDFU_RETRIES = 4;
+
+	static constexpr uint32_t MCUBOOT_MAGIC = 0x96f3b83d;
+	static constexpr size_t MCUBOOT_HEADER_SIZE = 32;
+
+	// CRC-32 as zlib's crc32(), libbwct may be built without zlib
+	static uint32_t
+	mbdfu_crc32(const std::vector<uint8_t>& data) {
+		uint32_t crc = 0xffffffff;
+		for (uint8_t c : data) {
+			crc ^= c;
+			for (int i = 0; i < 8; i++) {
+				crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+			}
+		}
+		return ~crc;
+	}
+
+	static String
+	mbdfu_version(unsigned major, unsigned minor, unsigned revision, uint32_t build) {
+		return S + (int64_t)major + "." + (int64_t)minor + "." + (int64_t)revision + "+" + (int64_t)build;
+	}
+
+	// exception codes worth another try: device busy or, behind a gateway,
+	// not answering in time
+	static bool
+	mbdfu_transient(uint8_t code) {
+		return code == 0x05 || code == 0x06 || code == 0x0a || code == 0x0b;
+	}
+
+	// restores timeout and retries, a changed timeout needs a new connection
+	class Modbus::SettingsGuard {
+	private:
+		Modbus& mb;
+		const uint16_t timeout;
+		const uint8_t retries;
+	public:
+		SettingsGuard(Modbus& nmb) : mb(nmb), timeout(nmb.timeout), retries(nmb.retries) {
+		}
+		SettingsGuard(const SettingsGuard&) = delete;
+		SettingsGuard& operator=(const SettingsGuard&) = delete;
+		~SettingsGuard() {
+			set(timeout, retries);
+		}
+		void set(uint16_t ntimeout, uint8_t nretries) {
+			mb.timeout = ntimeout;
+			mb.retries = nretries;
+			mb.bus.reset();
+		}
+	};
+
+	String
+	Modbus::MbdfuStatus::state_text() const {
+		switch (state) {
+		case IDLE:
+			return "idle";
+		case RECEIVING:
+			return "receiving";
+		case READY:
+			return "update requested";
+		}
+		return S + "unknown state " + (int)state;
+	}
+
+	String
+	Modbus::MbdfuStatus::error_text() const {
+		switch (error) {
+		case 0:
+			return "none";
+		case 1:
+			return "invalid size";
+		case 2:
+			return "flash access failed";
+		case 3:
+			return "wrong offset";
+		case 4:
+			return "incomplete";
+		case 5:
+			return "wrong CRC";
+		case 6:
+			return "no MCUboot image";
+		case 7:
+			return "MCUboot request failed";
+		case 8:
+			return "denied";
+		case 9:
+			return "wrong state";
+		}
+		return S + "unknown error " + (int)error;
+	}
+
+	Modbus::MbdfuStatus
+	Modbus::mbdfu_read_status(uint8_t address) {
+		packet[0] = address;
+		packet[1] = READ_HOLDING_REGISTERS;
+		packet[2] = MBDFU_CTRL >> 8;
+		packet[3] = MBDFU_CTRL & 0xff;
+		packet[4] = 0x00;
+		packet[5] = MBDFU_NUM_STATUS;
+		packetlen = 6;
+		do_packet();
+		check_read_response(address, MBDFU_NUM_STATUS * 2);
+
+		auto reg = [&](int i) -> uint16_t {
+			return (uint16_t)packet[3 + 2 * i] << 8 | packet[4 + 2 * i];
+		};
+		auto reg32 = [&](int i) -> uint32_t {
+			return (uint32_t)reg(i) << 16 | reg(i + 1);
+		};
+		MbdfuStatus ret;
+		ret.state = reg(0);
+		ret.error = reg(1);
+		ret.written = reg32(6);
+		ret.slotsize = reg32(8);
+		ret.maxblock = reg(10);
+		ret.confirmed = reg(11) != 0;
+		ret.version = mbdfu_version(reg(12), reg(13), reg(14), reg32(15));
+		return ret;
+	}
+
+	// write registers, data is sent as it is; the device acknowledges a repeated
+	// data block, so every write used here can be repeated
+	void
+	Modbus::mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len) {
+		for (int ntry = 0;; ntry++) {
+			try {
+				packet[0] = address;
+				packet[1] = WRITE_MULTIPLE_REGISTERS;
+				packet[2] = num >> 8;
+				packet[3] = num & 0xff;
+				packet[4] = 0x00;
+				packet[5] = len / 2;
+				packet[6] = len;
+				bcopy(data, &packet[7], len);
+				packetlen = 7 + len;
+				do_packet();
+				check_response_length(address, 6);
+				return;
+			} catch (Error& e) {
+				if (!mbdfu_transient(e.get_errno()) || ntry >= MBDFU_RETRIES) {
+					throw;
+				}
+			}
+			usleep(500000);
+		}
+	}
+
+	void
+	Modbus::mbdfu_command(uint8_t address, uint16_t cmd) {
+		const uint8_t data[2] = { (uint8_t)(cmd >> 8), (uint8_t)(cmd & 0xff) };
+		mbdfu_write(address, MBDFU_CTRL, data, sizeof(data));
+	}
+
+	// The device reads the image back from the flash and answers afterwards. If
+	// the answer got lost a repeated command is refused, the state then tells
+	// whether the first one was successful.
+	void
+	Modbus::mbdfu_finish(uint8_t address) {
+		for (int ntry = 0;; ntry++) {
+			String msg;
+			try {
+				mbdfu_command(address, MBDFU_CMD_FINISH_TEST);
+				return;
+			} catch (std::exception& e) {
+				msg = e.what();
+			}
+			const MbdfuStatus st = mbdfu_read_status(address);
+			if (st.state == MbdfuStatus::READY) {
+				return;
+			}
+			if (st.state != MbdfuStatus::RECEIVING || st.error != 0 || ntry >= MBDFU_RETRIES) {
+				throw Error(S + "firmware update: image refused: " + st.error_text() + " (" + msg + ")",
+				    0, address, IP, Port);
+			}
+			usleep(500000);
+		}
+	}
+
+	Modbus::MbdfuStatus
+	Modbus::mbdfu_status(uint8_t address) {
+		Mutex::Guard mutex(mtx_bus);
+		return mbdfu_read_status(address);
+	}
+
+	void
+	Modbus::mbdfu_confirm(uint8_t address) {
+		Mutex::Guard mutex(mtx_bus);
+		mbdfu_command(address, MBDFU_CMD_CONFIRM);
+		if (!mbdfu_read_status(address).confirmed) {
+			throw Error("firmware update: firmware is still not confirmed", 0, address, IP, Port);
+		}
+	}
+
+	Modbus::MbdfuStatus
+	Modbus::mbdfu_update(uint8_t address, const String& fwpath, bool confirm,
+	    const mbdfu_progress_t& progress, int reboot_timeout) {
+		// read and check the file before the device is touched
+		std::vector<uint8_t> image;
+		{
+			File firmware;
+			uint8_t buf[4096];
+			ssize_t res;
+
+			firmware.open(fwpath);
+			while ((res = firmware.read(buf, sizeof(buf))) > 0) {
+				image.insert(image.end(), buf, buf + res);
+			}
+			if (res < 0) {
+				throw Error(S + "firmware update: reading " + fwpath + " failed", 0, address, IP, Port);
+			}
+		}
+		// the header is little endian
+		auto le = [&](size_t pos, int bytes) -> uint32_t {
+			uint32_t val = 0;
+			for (int i = bytes - 1; i >= 0; i--) {
+				val = val << 8 | image[pos + i];
+			}
+			return val;
+		};
+		if (image.size() < MCUBOOT_HEADER_SIZE || le(0, 4) != MCUBOOT_MAGIC) {
+			throw Error(S + "firmware update: " + fwpath + " is not a signed MCUboot image", 0, address, IP, Port);
+		}
+		const String version = mbdfu_version(image[20], image[21], le(22, 2), le(24, 4));
+		const uint32_t crc = mbdfu_crc32(image);
+		const uint32_t size = image.size();
+
+		Mutex::Guard mutex(mtx_bus);
+		SettingsGuard settings(*this);
+		settings.set(std::max(timeout, MBDFU_TIMEOUT), retries);
+
+		MbdfuStatus st;
+		try {
+			st = mbdfu_read_status(address);
+		} catch (Error& e) {
+			if (e.get_errno() == 0x01 || e.get_errno() == 0x02) {
+				throw Error("firmware update: not supported by the device (no update registers)",
+				    e.get_errno(), address, IP, Port);
+			}
+			throw;
+		}
+		const String old_version = st.version;
+		if (size > st.slotsize) {
+			throw Error(S + "firmware update: image has " + (int64_t)size + " bytes, the device takes up to " +
+			    (int64_t)st.slotsize, 0, address, IP, Port);
+		}
+		// whole registers
+		const size_t blocksize = std::min<size_t>(st.maxblock, MBDFU_MAX_BLOCK) & ~static_cast<size_t>(1);
+		if (blocksize == 0) {
+			throw Error("firmware update: invalid block size of the device", 0, address, IP, Port);
+		}
+
+		// the error of the device says more than the Modbus exception
+		auto device_error = [&](const String& what, Error& e) -> Error {
+			String reason;
+			try {
+				const MbdfuStatus est = mbdfu_read_status(address);
+				if (est.error != 0) {
+					reason = S + ": " + est.error_text();
+				}
+			} catch (...) {
+			}
+			return Error(S + "firmware update: " + what + reason + " (" + e.what() + ")", e.get_errno(),
+			    address, IP, Port);
+		};
+
+		try {
+			// ends an interrupted transfer
+			mbdfu_command(address, MBDFU_CMD_ABORT);
+			const uint8_t regs[] = {
+				0, 0,	// clear the error
+				(uint8_t)(size >> 24), (uint8_t)(size >> 16), (uint8_t)(size >> 8), (uint8_t)size,
+				(uint8_t)(crc >> 24), (uint8_t)(crc >> 16), (uint8_t)(crc >> 8), (uint8_t)crc
+			};
+			mbdfu_write(address, MBDFU_ERROR, regs, sizeof(regs));
+			mbdfu_command(address, MBDFU_CMD_START);
+		} catch (Error& e) {
+			throw device_error("start failed", e);
+		}
+
+		for (size_t offset = 0; offset < size;) {
+			uint8_t data[4 + MBDFU_MAX_BLOCK];
+			const size_t len = std::min<size_t>(blocksize, size - offset);
+			size_t datalen = 4 + len;
+
+			data[0] = (offset >> 24) & 0xff;
+			data[1] = (offset >> 16) & 0xff;
+			data[2] = (offset >> 8) & 0xff;
+			data[3] = offset & 0xff;
+			bcopy(&image[offset], &data[4], len);
+			if (len & 1) {
+				// only whole registers, the device knows the size
+				data[datalen++] = 0xff;
+			}
+			try {
+				mbdfu_write(address, MBDFU_DATA, data, datalen);
+			} catch (Error& e) {
+				throw device_error(S + "writing at " + (int64_t)offset + " failed", e);
+			}
+			offset += len;
+			if (progress) {
+				progress(offset, size);
+			}
+		}
+
+		mbdfu_finish(address);
+		mbdfu_command(address, MBDFU_CMD_REBOOT);
+
+		// The device still answers for a moment before it reboots, the state is
+		// only reset by the reboot. One short try at a time.
+		settings.set(3000, 0);
+		const time_t end = time(NULL) + reboot_timeout;
+		for (;;) {
+			sleep(1);
+			try {
+				st = mbdfu_read_status(address);
+				if (st.state != MbdfuStatus::READY) {
+					break;
+				}
+			} catch (std::exception&) {
+				// not up again yet
+			}
+			if (time(NULL) >= end) {
+				throw Error(S + "firmware update: device did not come back within " + reboot_timeout +
+				    " seconds after the reboot", 0, address, IP, Port);
+			}
+		}
+		settings.set(MBDFU_TIMEOUT, 2);
+
+		// MCUboot starts the old firmware again if it does not accept the image,
+		// a new one is not confirmed yet
+		if (st.version != version || (version == old_version && st.confirmed)) {
+			throw Error(S + "firmware update: device still runs version " + st.version +
+			    ", image is " + version + " (image rejected by MCUboot, wrong signature?)",
+			    0, address, IP, Port);
+		}
+		if (confirm && !st.confirmed) {
+			mbdfu_command(address, MBDFU_CMD_CONFIRM);
+			st = mbdfu_read_status(address);
+			if (!st.confirmed) {
+				throw Error("firmware update: new firmware runs, but could not be confirmed",
+				    0, address, IP, Port);
+			}
+		}
+		return st;
+	}
+
+}

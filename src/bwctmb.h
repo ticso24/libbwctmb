@@ -32,6 +32,7 @@
 #define _BWCTMB
 
 #include <bwct/bwct.h>
+#include <functional>
 
 namespace bwct
 {
@@ -49,6 +50,8 @@ namespace bwct
 		bool ignore_sequence;
 		uint16_t timeout;
 
+		class SettingsGuard;
+
 		void do_packet();
 		void reconnect();
 		void check_quantity(uint8_t address, const char* func, int count, int max);
@@ -59,6 +62,31 @@ namespace bwct
 		AArray<String, uint8_t> identification_objects(uint8_t address, uint8_t mei, uint8_t category);
 
 	public:
+		// state of the register based firmware update, see mbdfu_update()
+		class MbdfuStatus {
+		public:
+			enum State {
+				IDLE = 0,
+				RECEIVING = 1,
+				// update requested, waits for the reboot
+				READY = 2
+			};
+			uint16_t state;
+			uint16_t error;
+			uint32_t written;
+			uint32_t slotsize;
+			uint16_t maxblock;
+			// false: test run, the next reboot reverts to the old firmware
+			bool confirmed;
+			// running firmware: major.minor.revision+build
+			String version;
+
+			String state_text() const;
+			String error_text() const;
+		};
+		// sent and total bytes
+		typedef std::function<void(size_t, size_t)> mbdfu_progress_t;
+
 		class Error : public bwct::Error {
 		public:
 			uint8_t mb_error;
@@ -151,6 +179,28 @@ namespace bwct
 		void bwct_set_address(uint8_t address, uint8_t naddress, const String& serial);
 		String bwct_read_magcard(uint8_t address);
 		void bwct_fw_update(uint8_t address, const String& fwpath);
+		// Firmware update over holding registers (0xF000 and up) for devices
+		// with MCUboot, e.g. the Zephyr based BWCT devices, which have it at
+		// address 255. The file is a signed MCUboot image (zephyr.signed.bin).
+		// The device checks size and CRC and reboots into the new firmware,
+		// which is confirmed when it answers with the expected version. Without
+		// confirm it is a test run: the next reboot reverts to the old one
+		// (unless the device confirms itself, some do that after a while).
+		// reboot_timeout: seconds to wait for the device after the reboot
+		// The bus is locked until the update is finished.
+		// returns the status after the update
+		MbdfuStatus mbdfu_update(uint8_t address, const String& fwpath, bool confirm = true,
+		    const mbdfu_progress_t& progress = nullptr, int reboot_timeout = 90);
+		MbdfuStatus mbdfu_status(uint8_t address);
+		// confirm the running firmware
+		void mbdfu_confirm(uint8_t address);
+
+	private:
+		// without locking, for mbdfu_*()
+		MbdfuStatus mbdfu_read_status(uint8_t address);
+		void mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len);
+		void mbdfu_command(uint8_t address, uint16_t cmd);
+		void mbdfu_finish(uint8_t address);
 	};
 
 }
