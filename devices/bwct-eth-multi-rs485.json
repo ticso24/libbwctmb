@@ -1,5 +1,14 @@
 {
-	"_comment": "BWCT ETH-MULTI-RS485 gateway, it has no own values",
+	"_comment": "BWCT ETH-MULTI-RS485 gateway: error counters of the RS485 channel, ports 502 to 506 are channels 0 to 4",
 	"match": {"vendor": "Bernd Walter Computer Technology", "product": "ETH-MULTI-RS485"},
-	"points": []
+	"points": [
+		{"name": ["rs485", "requests"], "table": "input", "addr": "0xF200", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "responses"], "table": "input", "addr": "0xF202", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "exceptions"], "table": "input", "addr": "0xF204", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "timeouts"], "table": "input", "addr": "0xF206", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "crc_errors"], "table": "input", "addr": "0xF208", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "wrong_answers"], "table": "input", "addr": "0xF20A", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "line_errors"], "table": "input", "addr": "0xF20C", "type": "u32", "min_version": "2.1"},
+		{"name": ["rs485", "seconds"], "table": "input", "addr": "0xF20E", "type": "u32", "min_version": "2.1"}
+	]
 }

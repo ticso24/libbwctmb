@@ -46,7 +46,7 @@ namespace bwct
 	static constexpr uint8_t WRITE_SINGLE_COIL = 0x05;
 	static constexpr uint8_t WRITE_SINGLE_REGISTER = 0x06;
 	[[maybe_unused]] static constexpr uint8_t READ_EXCEPTION_STATUS = 0x07;
-	[[maybe_unused]] static constexpr uint8_t DIAGNOSTICS = 0x08;
+	static constexpr uint8_t DIAGNOSTICS = 0x08;
 	[[maybe_unused]] static constexpr uint8_t GET_COMM_EVENT_COUNTER = 0x0b;
 	[[maybe_unused]] static constexpr uint8_t GET_COMM_EVENT_LOG = 0x0c;
 	static constexpr uint8_t WRITE_MULTIPLE_COILS = 0x0f;
@@ -664,6 +664,24 @@ namespace bwct
 		check_response_length(address, 8);
 		// TODO: fall back to read-modify-write
 		mutex.unlock();
+	}
+
+	uint16_t
+	Modbus::diagnostics(uint8_t address, uint16_t subfunction, uint16_t data) {
+		Mutex::Guard mutex(mtx_bus);
+		packet[0] = address;
+		packet[1] = DIAGNOSTICS;
+		packet[2] = subfunction >> 8;
+		packet[3] = subfunction & 0xff;
+		packet[4] = data >> 8;
+		packet[5] = data & 0xff;
+		packetlen = 6;
+		do_packet();
+		check_response_length(address, 6);
+		if (((uint16_t)packet[2] << 8 | packet[3]) != subfunction) {
+			throw Error("diagnostics: wrong subfunction in the answer", 0, address, IP, Port);
+		}
+		return (uint16_t)packet[4] << 8 | packet[5];
 	}
 
 	void
