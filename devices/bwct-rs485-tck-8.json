@@ -1,0 +1,5 @@
+{
+	"include": "bwct-rs485-tck.json",
+	"_comment": "BWCT RS485-TCK with RP2040, 8 thermocouples: same registers as the RS485-TCK",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-TCK-8"}
+}

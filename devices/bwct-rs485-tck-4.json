@@ -1,0 +1,26 @@
+{
+	"_comment": "BWCT RS485-TCK with RP2040, 4 thermocouples populated",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-TCK-4"},
+	"points": [
+		{"name": ["thermocouple", 0, "open_error"], "table": "discrete", "addr": 0},
+		{"name": ["thermocouple", 0, "gnd_short"], "table": "discrete", "addr": 1},
+		{"name": ["thermocouple", 0, "vcc_short"], "table": "discrete", "addr": 2},
+		{"name": ["thermocouple", 0, "temperature"], "table": "input", "addr": 0, "type": "s16", "div": 4, "digits": 2},
+		{"name": ["thermocouple", 0, "cold_temperature"], "table": "input", "addr": 1, "type": "s16", "div": 16, "digits": 2},
+		{"name": ["thermocouple", 1, "open_error"], "table": "discrete", "addr": 3},
+		{"name": ["thermocouple", 1, "gnd_short"], "table": "discrete", "addr": 4},
+		{"name": ["thermocouple", 1, "vcc_short"], "table": "discrete", "addr": 5},
+		{"name": ["thermocouple", 1, "temperature"], "table": "input", "addr": 2, "type": "s16", "div": 4, "digits": 2},
+		{"name": ["thermocouple", 1, "cold_temperature"], "table": "input", "addr": 3, "type": "s16", "div": 16, "digits": 2},
+		{"name": ["thermocouple", 2, "open_error"], "table": "discrete", "addr": 6},
+		{"name": ["thermocouple", 2, "gnd_short"], "table": "discrete", "addr": 7},
+		{"name": ["thermocouple", 2, "vcc_short"], "table": "discrete", "addr": 8},
+		{"name": ["thermocouple", 2, "temperature"], "table": "input", "addr": 4, "type": "s16", "div": 4, "digits": 2},
+		{"name": ["thermocouple", 2, "cold_temperature"], "table": "input", "addr": 5, "type": "s16", "div": 16, "digits": 2},
+		{"name": ["thermocouple", 3, "open_error"], "table": "discrete", "addr": 9},
+		{"name": ["thermocouple", 3, "gnd_short"], "table": "discrete", "addr": 10},
+		{"name": ["thermocouple", 3, "vcc_short"], "table": "discrete", "addr": 11},
+		{"name": ["thermocouple", 3, "temperature"], "table": "input", "addr": 6, "type": "s16", "div": 4, "digits": 2},
+		{"name": ["thermocouple", 3, "cold_temperature"], "table": "input", "addr": 7, "type": "s16", "div": 16, "digits": 2}
+	]
+}
