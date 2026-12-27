@@ -57,7 +57,19 @@ namespace bwct
 		String key;
 	};
 
-	struct DevPoint {
+	// device versions that have a point or need a handler
+	struct DevVersions {
+		bool has_min_version = false;
+		uint32_t min_major = 0;
+		uint32_t min_minor = 0;
+		bool has_before_version = false;	// first version without it
+		uint32_t before_major = 0;
+		uint32_t before_minor = 0;
+
+		bool in_version(uint32_t major, uint32_t minor) const;
+	};
+
+	struct DevPoint : DevVersions {
 		enum class Type { boolean, u16, s16, u32, s32, u64, s64, f32 };
 
 		String name;			// for messages and commands
@@ -82,12 +94,6 @@ namespace bwct
 		JSON const_value;
 		bool writeonly = false;		// written by command, never read
 		std::string group;
-		bool has_min_version = false;
-		uint32_t min_major = 0;
-		uint32_t min_minor = 0;
-		bool has_before_version = false;	// first version without the point
-		uint32_t before_major = 0;
-		uint32_t before_minor = 0;
 		bool writable = false;
 		bool has_min = false;
 		bool has_max = false;
@@ -108,8 +114,6 @@ namespace bwct
 		bool readable() const {
 			return !is_const && !writeonly;
 		}
-		// available in this version of the device
-		bool in_version(uint32_t major, uint32_t minor) const;
 		// key of the point in saved data
 		String key() const;
 	};
@@ -118,6 +122,10 @@ namespace bwct
 		DevTable table = DevTable::holding;
 		uint16_t start = 0;
 		int count = 0;
+	};
+
+	struct DevHandlerRef : DevVersions {
+		String name;
 	};
 
 	struct DevGroup {
@@ -138,7 +146,7 @@ namespace bwct
 		std::map<std::string, DevGroup> groups;
 		std::vector<DevPoint> points;
 		std::vector<DevWriteBlock> write_blocks;
-		String handler;			// optional additional handler function
+		std::vector<DevHandlerRef> handlers;	// optional additional handler functions
 
 		bool matches(const String& vendor, const String& product) const;
 	};
@@ -182,7 +190,7 @@ namespace bwct
 		bool desc_done = false;
 		JSON pending;			// restored data for the device file
 
-		bool available(const DevPoint& p) const;
+		bool available(const DevVersions& p) const;
 		void apply_pending();
 
 	public:

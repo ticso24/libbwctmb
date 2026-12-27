@@ -190,6 +190,22 @@ namespace bwct
 			}
 		}
 
+		// "min_version" and "before_version" of a point or handler
+		void parse_versions(const JSON& j, const String& what, DevVersions& v)
+		{
+			if (j.contains("min_version")) {
+				v.has_min_version = true;
+				parse_version(get_string(j["min_version"], what + " min_version"), v.min_major, v.min_minor);
+			}
+			if (j.contains("before_version")) {
+				v.has_before_version = true;
+				parse_version(get_string(j["before_version"], what + " before_version"), v.before_major, v.before_minor);
+				if (v.has_min_version && !v.in_version(v.min_major, v.min_minor)) {
+					throw Error(S + what + ": before_version must be higher than min_version");
+				}
+			}
+		}
+
 		// keys starting with '_' are comments
 		void check_keys(const JSON& obj, std::initializer_list<const char*> allowed, const String& what)
 		{
@@ -337,17 +353,7 @@ namespace bwct
 					throw Error(S + pw + ": unknown group \"" + g + "\"");
 				}
 			}
-			if (j.contains("min_version")) {
-				p.has_min_version = true;
-				parse_version(get_string(j["min_version"], pw + " min_version"), p.min_major, p.min_minor);
-			}
-			if (j.contains("before_version")) {
-				p.has_before_version = true;
-				parse_version(get_string(j["before_version"], pw + " before_version"), p.before_major, p.before_minor);
-				if (p.has_min_version && !p.in_version(p.min_major, p.min_minor)) {
-					throw Error(S + pw + ": before_version must be higher than min_version");
-				}
-			}
+			parse_versions(j, pw, p);
 			if (p.is_const) {
 				return p;
 			}
@@ -549,12 +555,12 @@ namespace bwct
 		// step ends with a separator, so a position is a prefix of another one
 		// exactly when it lies on the way to it
 		// is there a version that has both points
-		bool same_version(const DevPoint& a, const DevPoint& b)
+		bool same_version(const DevVersions& a, const DevVersions& b)
 		{
 			// the higher min_version is the first candidate
 			uint32_t major = 0;
 			uint32_t minor = 0;
-			for (const DevPoint* p : { &a, &b }) {
+			for (const DevVersions* p : { &a, &b }) {
 				if (p->has_min_version && (p->min_major > major ||
 				    (p->min_major == major && p->min_minor > minor))) {
 					major = p->min_major;
@@ -784,9 +790,28 @@ namespace bwct
 			}
 
 			if (j.contains("handler")) {
-				desc->handler = get_string(j["handler"], "handler");
-				if (!handler_exists(desc->handler)) {
-					throw Error(S + "unknown handler \"" + desc->handler + "\"");
+				auto add = [&](const DevHandlerRef& h) {
+					if (!handler_exists(h.name)) {
+						throw Error(S + "unknown handler \"" + h.name + "\"");
+					}
+					desc->handlers.push_back(h);
+				};
+				if (j["handler"].is_array()) {
+					// different handlers depending on the device version
+					for (const auto& hj : j["handler"].get_array()) {
+						check_keys(hj, { "name", "min_version", "before_version" }, "handler");
+						if (!hj.contains("name")) {
+							throw Error("handler: name is required");
+						}
+						DevHandlerRef h;
+						h.name = get_string(hj["name"], "handler name");
+						parse_versions(hj, S + "handler \"" + h.name + "\"", h);
+						add(h);
+					}
+				} else {
+					DevHandlerRef h;
+					h.name = get_string(j["handler"], "handler");
+					add(h);
 				}
 			}
 			return desc;
@@ -1328,7 +1353,7 @@ namespace bwct
 	// ----- public functions -----
 
 	bool
-	DevPoint::in_version(uint32_t major, uint32_t minor) const
+	DevVersions::in_version(uint32_t major, uint32_t minor) const
 	{
 		if (has_min_version && (major < min_major ||
 		    (major == min_major && minor < min_minor))) {
@@ -1387,7 +1412,7 @@ namespace bwct
 	}
 
 	bool
-	ModbusDevice::available(const DevPoint& p) const
+	ModbusDevice::available(const DevVersions& p) const
 	{
 		uint32_t major = UINT32_MAX;
 		uint32_t minor = UINT32_MAX;
@@ -1571,11 +1596,14 @@ namespace bwct
 				publish(out, p, it->second);
 			}
 		}
-		if (!desc->handler.empty()) {
+		for (const auto& ref : desc->handlers) {
+			if (!available(ref)) {
+				continue;
+			}
 			DevHandler h;
 			{
 				std::lock_guard<std::mutex> lock(registry_mtx);
-				h = handlers().at(desc->handler.c_str());
+				h = handlers().at(ref.name.c_str());
 			}
 			h(mb, address, config, out);
 		}

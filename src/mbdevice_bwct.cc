@@ -34,6 +34,7 @@
  */
 
 #include "mbdevice.h"
+#include <algorithm>
 #include <cmath>
 
 namespace bwct
@@ -63,6 +64,43 @@ namespace bwct
 					sensor["temperature"] = t;
 					sensors[i] = sensor;
 				} catch (...) {
+				}
+			}
+			out["ds18b20"] = sensors;
+		}
+
+		// DS18B20 sensors that the device found itself, with the ROM code
+		// as key: {"ds18b20": {"5C:00:00:0A:1B:2C:3D:28": {"temperature": 21.5}}}
+		// 0xF300: number of entries
+		// 0xF310: entries with 4 registers ROM code, valid flag, 1/16 degree C
+		void ds18b20_auto(Modbus& mb, uint8_t address, const JSON& /* dev_cfg */, JSON& out)
+		{
+			const int entry_size = 6;
+			const int max_entries = 120 / entry_size;	// per request
+			AArray<JSON> sensors;
+			int count = mb.read_input_register(address, 0xf300);
+			for (int first = 0; first < count; first += max_entries) {
+				int num = std::min(count - first, max_entries);
+				auto regs = mb.read_input_registers(address, 0xf310 + first * entry_size, num * entry_size);
+				for (int i = 0; i < num; i++) {
+					int pos = i * entry_size;
+					if (regs[pos + 4] == 0) {
+						// doesn't answer
+						continue;
+					}
+					String rom;
+					rom.printf("%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
+					    regs[pos] >> 8, regs[pos] & 0xff,
+					    regs[pos + 1] >> 8, regs[pos + 1] & 0xff,
+					    regs[pos + 2] >> 8, regs[pos + 2] & 0xff,
+					    regs[pos + 3] >> 8, regs[pos + 3] & 0xff);
+					String s;
+					s.printf("%.*lf", 4, (double)(int16_t)regs[pos + 5] / 16);
+					JSON t;
+					t.set_number(s);
+					AArray<JSON> sensor;
+					sensor["temperature"] = t;
+					sensors[rom] = sensor;
 				}
 			}
 			out["ds18b20"] = sensors;
@@ -99,6 +137,7 @@ namespace bwct
 	{
 		return {
 			{ "ds18b20", ds18b20 },
+			{ "ds18b20_auto", ds18b20_auto },
 			{ "rfid125_key", rfid125_key },
 		};
 	}

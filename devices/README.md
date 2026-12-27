@@ -88,7 +88,7 @@ Numbers can be written as JSON numbers or as strings, which also allows hex:
 | `limits.holes` | Per table, `[first, last]` ranges that are never read, not even across: `{"input": [[10, 11]]}`. |
 | `groups` | Named poll groups. `"poll": "once"` reads once after the start; `"poll": 60` reads at most every 60 seconds. Points without a group are read at every poll. |
 | `write_blocks` | Holding ranges that the device accepts only as a whole, like the battery setup of the Epever charge controllers: `[{"table": "holding", "start": "0x9000", "count": 15}]`. A write to any point inside one reads the whole block, changes the values and writes it back with function 16. |
-| `handler` | Name of a built-in function that runs after the generic part, for things a file cannot express: `ds18b20` (sensors configured per device with `"DS18B20"`) and `rfid125_key`. |
+| `handler` | Name of a built-in function that runs after the generic part, for things a file cannot express: `ds18b20` (sensors configured per device with `"DS18B20"`), `ds18b20_auto` (sensors found by the device, with the ROM code as key) and `rfid125_key`. If it depends on the device version: a list of objects with `name`, `min_version` and `before_version`, all handlers for the version of the device are run. |
 
 The ETH-IO88P is the ETH-IO88 plus DS18B20 sensors:
 
@@ -96,9 +96,23 @@ The ETH-IO88P is the ETH-IO88 plus DS18B20 sensors:
 {
 	"include": "bwct-eth-io88.json",
 	"match": {"vendor": "Bernd Walter Computer Technology", "product": ["ETH-IO88P", "ETH-IO88FP"]},
-	"handler": "ds18b20"
+	"handler": [
+		{"name": "ds18b20", "before_version": "2.2"},
+		{"name": "ds18b20_auto", "min_version": "2.2"}
+	]
 }
 ```
+
+From version 2.2 on the device finds the sensors itself, a `"DS18B20"` in the
+device config is not needed and ignored. The output has the ROM code of the
+sensors as key, written like on the web pages of the device. Sensors that don't
+answer are left out:
+
+```json
+{"ds18b20": {"5C:00:00:0A:1B:2C:3D:28": {"temperature": 21.5000}}}
+```
+
+Older versions still publish an array in the order of the device config.
 
 ### Points
 
