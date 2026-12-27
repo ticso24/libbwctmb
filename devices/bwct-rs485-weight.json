@@ -1,0 +1,7 @@
+{
+	"_comment": "BWCT RS485 weight (HX711), raw value; with laser sensor see bwct-rs485-laserdistance.json",
+	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-Weight"},
+	"points": [
+		{"name": "weight", "table": "input", "addr": 0, "count": 1, "type": "s32", "words": "lo-hi"}
+	]
+}
