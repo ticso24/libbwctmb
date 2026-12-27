@@ -120,6 +120,7 @@ The ETH-IO88P is the ETH-IO88 plus DS18B20 sensors:
 | `const` | A fixed value instead of `table`/`addr`, e.g. for a flag the device doesn't report. |
 | `group` | Poll group, see above. |
 | `min_version` | Read only if the device version is at least this, e.g. `"0.10"` (compared as major.minor numbers). |
+| `before_version` | Read only if the device version is lower than this. Two points may have the same name if no version has both, e.g. for a register that got a better resolution: one with `"before_version": "2.1"`, the other with `"min_version": "2.1"`. |
 | `writable` | The point can be set by command (coil and holding only, no `bits`). |
 | `writeonly` | Like `writable`, but the point is never read or published, for devices that can't read back a value. |
 | `min`, `max` | Allowed range for commands, in published units. |

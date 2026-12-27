@@ -322,13 +322,13 @@ namespace bwct
 			}
 			String pw = S + "point \"" + p.name + "\"";
 			if (j.contains("const")) {
-				check_keys(j, { "name", "const", "group", "min_version" }, pw);
+				check_keys(j, { "name", "const", "group", "min_version", "before_version" }, pw);
 				p.is_const = true;
 				p.const_value = j["const"];
 			} else {
 				check_keys(j, { "name", "table", "addr", "count", "array", "type", "words",
 				    "bits", "bit", "div", "mul", "scale", "digits", "enum", "group",
-				    "min_version", "writable", "writeonly", "min", "max" }, pw);
+				    "min_version", "before_version", "writable", "writeonly", "min", "max" }, pw);
 			}
 			if (j.contains("group")) {
 				String g = get_string(j["group"], pw + " group");
@@ -340,6 +340,13 @@ namespace bwct
 			if (j.contains("min_version")) {
 				p.has_min_version = true;
 				parse_version(get_string(j["min_version"], pw + " min_version"), p.min_major, p.min_minor);
+			}
+			if (j.contains("before_version")) {
+				p.has_before_version = true;
+				parse_version(get_string(j["before_version"], pw + " before_version"), p.before_major, p.before_minor);
+				if (p.has_min_version && !p.in_version(p.min_major, p.min_minor)) {
+					throw Error(S + pw + ": before_version must be higher than min_version");
+				}
 			}
 			if (p.is_const) {
 				return p;
@@ -541,6 +548,22 @@ namespace bwct
 		// output positions of the values of a point, one per element; each
 		// step ends with a separator, so a position is a prefix of another one
 		// exactly when it lies on the way to it
+		// is there a version that has both points
+		bool same_version(const DevPoint& a, const DevPoint& b)
+		{
+			// the higher min_version is the first candidate
+			uint32_t major = 0;
+			uint32_t minor = 0;
+			for (const DevPoint* p : { &a, &b }) {
+				if (p->has_min_version && (p->min_major > major ||
+				    (p->min_major == major && p->min_minor > minor))) {
+					major = p->min_major;
+					minor = p->min_minor;
+				}
+			}
+			return a.in_version(major, minor) && b.in_version(major, minor);
+		}
+
 		std::vector<std::string> leaf_keys(const DevPoint& p)
 		{
 			std::string base;
@@ -696,32 +719,33 @@ namespace bwct
 			if (j.contains("points") && !j["points"].is_array()) {
 				throw Error("points must be an array");
 			}
-			// output positions of all values, to find points that would
-			// overwrite each other
-			std::map<std::string, String> leaves;
-			std::set<std::string> names;
+			// output positions of all values with the index of the point, to
+			// find points that would overwrite each other
+			std::vector<std::pair<std::string, size_t>> leaves;
 			if (!j.contains("points")) {
 				j["points"] = Array<JSON>();
 			}
 			for (const auto& pj : j["points"].get_array()) {
 				DevPoint p = parse_point(pj, S + "point " + (int64_t)desc->points.size(), *desc);
 				String pw = S + "point \"" + p.name + "\"";
-				if (p.path.size() == 1 && !names.insert(p.name.c_str()).second) {
-					throw Error(S + pw + ": duplicate name");
+				for (const auto& q : desc->points) {
+					if (p.path.size() == 1 && q.path.size() == 1 && p.name == q.name && same_version(p, q)) {
+						throw Error(S + pw + ": duplicate name");
+					}
 				}
-				for (const auto& leaf : leaf_keys(p)) {
+				std::vector<std::string> own = leaf_keys(p);
+				for (const auto& leaf : own) {
 					// a leaf must neither be another leaf nor lie inside one
-					// or contain one
-					auto it = leaves.lower_bound(leaf);
-					bool clash = (it != leaves.end() && it->first.compare(0, leaf.size(), leaf) == 0);
-					if (!clash && it != leaves.begin()) {
-						--it;
-						clash = leaf.compare(0, it->first.size(), it->first) == 0;
+					// or contain one, unless no version has both points
+					for (const auto& [other, idx] : leaves) {
+						size_t len = std::min(leaf.size(), other.size());
+						if (leaf.compare(0, len, other, 0, len) == 0 && same_version(p, desc->points[idx])) {
+							throw Error(S + pw + ": same output position as point \"" + desc->points[idx].name + "\"");
+						}
 					}
-					if (clash) {
-						throw Error(S + pw + ": same output position as point \"" + it->second + "\"");
-					}
-					leaves[leaf] = p.name;
+				}
+				for (const auto& leaf : own) {
+					leaves.push_back({ leaf, desc->points.size() });
 				}
 				if (p.is_const) {
 					desc->points.push_back(p);
@@ -1303,6 +1327,17 @@ namespace bwct
 
 	// ----- public functions -----
 
+	bool
+	DevPoint::in_version(uint32_t major, uint32_t minor) const
+	{
+		if (has_min_version && (major < min_major ||
+		    (major == min_major && minor < min_minor))) {
+			return false;
+		}
+		return !has_before_version || major < before_major ||
+		    (major == before_major && minor < before_minor);
+	}
+
 	String
 	DevPoint::key() const
 	{
@@ -1359,8 +1394,7 @@ namespace bwct
 		if (have_version) {
 			parse_version(version, major, minor);
 		}
-		return !p.has_min_version || major > p.min_major ||
-		    (major == p.min_major && minor >= p.min_minor);
+		return p.in_version(major, minor);
 	}
 
 	bool
@@ -1410,12 +1444,12 @@ namespace bwct
 		for (const auto& [key, value] : cmd.get_object()) {
 			const DevPoint* pp = nullptr;
 			for (const auto& p : desc->points) {
-				if (p.path.size() == 1 && p.name == key) {
+				if (p.path.size() == 1 && p.name == key && available(p)) {
 					pp = &p;
 					break;
 				}
 			}
-			if (pp == nullptr || !pp->writable || !available(*pp)) {
+			if (pp == nullptr || !pp->writable) {
 				continue;
 			}
 			const DevPoint& p = *pp;
@@ -1649,7 +1683,9 @@ namespace bwct
 		}
 		std::map<std::string, size_t> bykey;
 		for (size_t idx = 0; idx < desc->points.size(); idx++) {
-			bykey[desc->points[idx].key().c_str()] = idx;
+			if (available(desc->points[idx])) {
+				bykey[desc->points[idx].key().c_str()] = idx;
+			}
 		}
 		if (data.contains("standalone") && data["standalone"].is_array()) {
 			for (const auto& k : data["standalone"].get_array()) {

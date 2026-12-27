@@ -85,6 +85,9 @@ namespace bwct
 		bool has_min_version = false;
 		uint32_t min_major = 0;
 		uint32_t min_minor = 0;
+		bool has_before_version = false;	// first version without the point
+		uint32_t before_major = 0;
+		uint32_t before_minor = 0;
 		bool writable = false;
 		bool has_min = false;
 		bool has_max = false;
@@ -105,6 +108,8 @@ namespace bwct
 		bool readable() const {
 			return !is_const && !writeonly;
 		}
+		// available in this version of the device
+		bool in_version(uint32_t major, uint32_t minor) const;
 		// key of the point in saved data
 		String key() const;
 	};

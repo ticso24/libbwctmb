@@ -1,8 +1,10 @@
 {
-	"_comment": "BWCT RS485 SHTC3 temperature/humidity sensor",
+	"_comment": "BWCT RS485 SHTC3 temperature/humidity sensor: 0.1 steps in registers 0/1, from 2.1 on raw sensor values in 2/3",
 	"match": {"vendor": "Bernd Walter Computer Technology", "product": "RS485-SHTC3"},
 	"points": [
-		{"name": ["SHTC3", 0, "temperature"], "table": "input", "addr": 0, "type": "s16", "div": 10, "digits": 1},
-		{"name": ["SHTC3", 0, "humidity"], "table": "input", "addr": 1, "div": 10, "digits": 1}
+		{"name": ["SHTC3", 0, "temperature"], "table": "input", "addr": 0, "type": "s16", "div": 10, "digits": 1, "before_version": "2.1"},
+		{"name": ["SHTC3", 0, "humidity"], "table": "input", "addr": 1, "div": 10, "digits": 1, "before_version": "2.1"},
+		{"name": ["SHTC3", 0, "temperature"], "table": "input", "addr": 2, "scale": "*175 /65536 -45", "digits": 3, "min_version": "2.1"},
+		{"name": ["SHTC3", 0, "humidity"], "table": "input", "addr": 3, "scale": "*100 /65536", "digits": 3, "min_version": "2.1"}
 	]
 }
