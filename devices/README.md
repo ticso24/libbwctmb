@@ -23,7 +23,8 @@ A file in the second directory replaces a shipped file with the same name.
 It can include the shipped file, to change or add a few points (see
 `include` below). A file with a different name that matches the same vendor
 and product takes precedence over the shipped one, for that device only. Two
-files in the same directory that match the same device are an error.
+files in the same directory that match the same device are an error, except
+that an exact name takes precedence over a regular expression.
 
 The list can be replaced, later directories take precedence: in
 mb_mqttbridge with `"device_dir"` in the main config, a directory or a list
@@ -79,7 +80,7 @@ Numbers can be written as JSON numbers or as strings, which also allows hex:
 
 | key | meaning |
 | --- | --- |
-| `match` | `vendor` and `product`, each a string or a list of strings. |
+| `match` | `vendor` and `product`, each a name, `{"regex": "..."}` or a list of them, see below. |
 | `include` | Another device file as base: its points come first, and all other keys of this file replace those of the base. A relative name is searched next to the file, then in the device directories; a file never includes itself, so a local `bwct-eth-io88.json` can include the shipped one. Up to 4 levels. |
 | `limits.read_registers` | Most registers per read request (default 125, the Modbus limit). Only needed for devices with a lower limit; BWCT devices have none. |
 | `limits.read_bits` | Most coils or discrete inputs per read request (default 2000, the Modbus limit). Only needed for devices with a lower limit; BWCT devices have none. |
@@ -89,6 +90,16 @@ Numbers can be written as JSON numbers or as strings, which also allows hex:
 | `groups` | Named poll groups. `"poll": "once"` reads once after the start; `"poll": 60` reads at most every 60 seconds. Points without a group are read at every poll. |
 | `write_blocks` | Holding ranges that the device accepts only as a whole, like the battery setup of the Epever charge controllers: `[{"table": "holding", "start": "0x9000", "count": 15}]`. A write to any point inside one reads the whole block, changes the values and writes it back with function 16. |
 | `handler` | Name of a built-in function that runs after the generic part, for things a file cannot express: `ds18b20` (sensors configured per device with `"DS18B20"`), `ds18b20_auto` (sensors found by the device, with the ROM code as key) and `rfid125_key`. If it depends on the device version: a list of objects with `name`, `min_version` and `before_version`, all handlers for the version of the device are run. |
+
+A name in `match` has to be the same as the one of the device. For devices
+with many variants use a regular expression (POSIX extended, so `[0-9]` and not
+`\d`), which has to match the whole name:
+
+```json
+"match": {"vendor": "EPsolar Tech co., Ltd", "product": ["Tracer", {"regex": "Tracer[0-9]+[A-Z]*"}]}
+```
+
+A backslash is written twice in JSON: `{"regex": "ABC-1\\.5"}`.
 
 The ETH-IO88P is the ETH-IO88 plus DS18B20 sensors:
 

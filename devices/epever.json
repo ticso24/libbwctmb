@@ -1,6 +1,10 @@
 {
 	"_comment": "Epever Triron/Tracer charge controller, the battery setup 0x9000..0x900e can only be written as a whole",
-	"match": {"vendor": "Epever", "product": ["Triron", "Tracer"]},
+	"_match": "the devices report EPsolar and the model with its power rating, Epever Triron or Tracer can be set in the device config",
+	"match": {
+		"vendor": ["Epever", "EPsolar Tech co., Ltd"],
+		"product": ["Triron", "Tracer", {"regex": "TriRon[0-9]+[A-Z]*"}, {"regex": "Tracer[0-9]+[A-Z]*"}]
+	},
 	"limits": {"read_registers": 16, "max_gap": 0, "write_functions": [16]},
 	"groups": {"rated": {"poll": "once"}, "config": {"poll": 60}},
 	"write_blocks": [

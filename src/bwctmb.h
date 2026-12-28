@@ -172,7 +172,9 @@ namespace bwct
 		AArray<String, uint8_t> identification_stream_legacy(uint8_t address, uint8_t category = 1);
 		// one object with both MEI types: legacy says which one to try first,
 		// afterwards the one that answered; the other one is only tried after
-		// an exception response, not after a timeout
+		// an exception response of the device, not after a timeout or if the
+		// gateway reports a missing device; a device that doesn't support
+		// single objects is asked for all objects of the category
 		String identification_auto(uint8_t address, uint8_t num, bool& legacy);
 		void mask_write_register(uint8_t address, uint16_t num, uint16_t andval, uint16_t orval);
 		SArray<uint16_t> read_write_registers(uint8_t address, uint16_t rnum, uint16_t count, uint16_t wnum, SArray<uint16_t> val);

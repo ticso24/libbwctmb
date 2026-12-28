@@ -148,19 +148,6 @@ namespace bwct
 			return j.get_str();
 		}
 
-		std::vector<String> get_strings(const JSON& j, const String& what)
-		{
-			std::vector<String> ret;
-			if (j.is_array()) {
-				for (const auto& e : j.get_array()) {
-					ret.push_back(get_string(e, what));
-				}
-			} else {
-				ret.push_back(get_string(j, what));
-			}
-			return ret;
-		}
-
 		DevTable get_table(const JSON& j, const String& what)
 		{
 			String t = get_string(j, what);
@@ -228,6 +215,44 @@ namespace bwct
 					throw Error(S + what + ": unknown key \"" + key + "\"");
 				}
 			}
+		}
+
+		// a name or {"regex": "..."}, or a list of them
+		std::vector<DevMatch> get_matches(const JSON& j, const String& what)
+		{
+			std::vector<DevMatch> ret;
+			auto add = [&](const JSON& e) {
+				DevMatch m;
+				if (e.is_object()) {
+					check_keys(e, { "regex" }, what);
+					if (!e.contains("regex")) {
+						throw Error(S + what + ": regex missing");
+					}
+					m.text = get_string(e["regex"], what + " regex");
+					m.regex = true;
+					if (m.text.empty()) {
+						throw Error(S + what + ": empty regex");
+					}
+					try {
+						// alone, a wrong one may be valid with the added brackets
+						(void)String().re_comp(m.text);
+						(void)m.matches("");
+					} catch (std::exception& ex) {
+						throw Error(S + what + ": regex \"" + m.text + "\": " + ex.what());
+					}
+				} else {
+					m.text = get_string(e, what);
+				}
+				ret.push_back(m);
+			};
+			if (j.is_array()) {
+				for (const auto& e : j.get_array()) {
+					add(e);
+				}
+			} else {
+				add(j);
+			}
+			return ret;
 		}
 
 		JSON read_json_file(const String& path)
@@ -620,8 +645,8 @@ namespace bwct
 			if (!j["match"].contains("vendor") || !j["match"].contains("product")) {
 				throw Error("match needs vendor and product");
 			}
-			desc->vendors = get_strings(j["match"]["vendor"], "match vendor");
-			desc->products = get_strings(j["match"]["product"], "match product");
+			desc->vendors = get_matches(j["match"]["vendor"], "match vendor");
+			desc->products = get_matches(j["match"]["product"], "match product");
 
 			if (j.contains("limits")) {
 				const JSON& l = j["limits"];
@@ -1240,11 +1265,40 @@ namespace bwct
 	}
 
 	bool
+	DevMatch::matches(const String& name) const
+	{
+		if (!regex) {
+			return name == text;
+		}
+		// the whole name, else "Tracer" would also match "MyTracer2"
+		return name.re_comp(S + "^(" + text + ")$");
+	}
+
+	// vendor and product are names, or the regular expressions of another device
+	// file: these are only compared, two different ones can match the same names
+	int
+	DeviceDesc::match_level(const DevMatch& vendor, const DevMatch& product) const
+	{
+		auto level = [](const std::vector<DevMatch>& list, const DevMatch& m) {
+			if (std::find(list.begin(), list.end(), m) != list.end()) {
+				return m.regex ? 1 : 2;
+			}
+			if (!m.regex) {
+				for (const auto& e : list) {
+					if (e.regex && e.matches(m.text)) {
+						return 1;
+					}
+				}
+			}
+			return 0;
+		};
+		return std::min(level(vendors, vendor), level(products, product));
+	}
+
+	bool
 	DeviceDesc::matches(const String& vendor, const String& product) const
 	{
-		bool v = std::find(vendors.begin(), vendors.end(), vendor) != vendors.end();
-		bool p = std::find(products.begin(), products.end(), product) != products.end();
-		return v && p;
+		return match_level({ vendor, false }, { product, false }) > 0;
 	}
 
 	std::shared_ptr<const DeviceDesc>
@@ -1301,25 +1355,42 @@ namespace bwct
 			}
 			closedir(d);
 		}
+		auto contains = [](const std::vector<DevMatch>& list, const DevMatch& m) {
+			return std::find(list.begin(), list.end(), m) != list.end();
+		};
 		for (const auto& [n, entry] : found) {
 			(void)n;
 			const auto& [pos, path] = entry;
 			auto desc = devicefile_load(path);
 			std::lock_guard<std::mutex> lock(registry_mtx);
 			for (const auto& [opos, other] : registry) {
-				for (const auto& v : desc->vendors) {
-					for (const auto& p : desc->products) {
-						if (!other->matches(v, p)) {
-							continue;
+				// the names of this file and those of the other one, a name
+				// can also match a regular expression
+				for (const auto& names : { desc, other }) {
+					for (const auto& v : names->vendors) {
+						for (const auto& p : names->products) {
+							const int level = desc->match_level(v, p);
+							const int olevel = other->match_level(v, p);
+							if (level == 0 || olevel == 0) {
+								continue;
+							}
+							if (names == other && contains(desc->vendors, v) && contains(desc->products, p)) {
+								// in both files, already seen
+								continue;
+							}
+							if (opos == pos) {
+								if (level == olevel) {
+									throw Error(S + "device files " + other->filename + " and " + path +
+									    " both match " + v.text + " " + p.text);
+								}
+								// the exact name is used
+								continue;
+							}
+							const String& winner = (pos > opos) ? path : other->filename;
+							const String& loser = (pos > opos) ? other->filename : path;
+							syslog(LOG_INFO, "device file %s is used for %s %s instead of %s",
+							    winner.c_str(), v.text.c_str(), p.text.c_str(), loser.c_str());
 						}
-						if (opos == pos) {
-							throw Error(S + "device files " + other->filename + " and " + path +
-							    " both match " + v + " " + p);
-						}
-						const String& winner = (pos > opos) ? path : other->filename;
-						const String& loser = (pos > opos) ? other->filename : path;
-						syslog(LOG_INFO, "device file %s is used for %s %s instead of %s",
-						    winner.c_str(), v.c_str(), p.c_str(), loser.c_str());
 					}
 				}
 			}
@@ -1339,13 +1410,27 @@ namespace bwct
 			devicefiles_load_dirs(devicefiles_default_dirs());
 		}
 		std::lock_guard<std::mutex> lock(registry_mtx);
+		// the last directory first, then an exact name before a regular expression
 		std::shared_ptr<const DeviceDesc> ret;
-		size_t best = 0;
+		std::shared_ptr<const DeviceDesc> same;
+		std::pair<size_t, int> best;
 		for (const auto& [pos, desc] : registry) {
-			if (desc->matches(vendor, product) && (ret == nullptr || pos > best)) {
-				ret = desc;
-				best = pos;
+			const std::pair<size_t, int> cur(pos, desc->match_level({ vendor, false }, { product, false }));
+			if (cur.second == 0) {
+				continue;
 			}
+			if (ret == nullptr || cur > best) {
+				ret = desc;
+				same = nullptr;
+				best = cur;
+			} else if (cur == best) {
+				same = desc;
+			}
+		}
+		if (same != nullptr) {
+			// only found here, if different regular expressions match
+			throw Error(S + "device files " + ret->filename + " and " + same->filename +
+			    " both match " + vendor + " " + product);
 		}
 		return ret;
 	}

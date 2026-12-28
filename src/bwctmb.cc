@@ -33,6 +33,7 @@
 // (or the bridge) always answers, behind a Modbus/RTU bridge the RTU devices stay
 // silent, but the bridge answers as well
 
+#include <exception>
 #include "bwctmb.h"
 
 namespace bwct
@@ -522,6 +523,12 @@ namespace bwct
 		// TODO: fall back to split read/write
 	}
 
+	// the device answered an identification request, but not as expected
+	class IdentificationError : public Modbus::Error {
+	public:
+		using Modbus::Error::Error;
+	};
+
 	// Read Device Identification (0x2B/0x0E)
 	// one request: individual access (code 4) for the object num
 	// or a stream access (codes 1 to 3) from object id num on
@@ -538,14 +545,14 @@ namespace bwct
 		// address, function, MEI type, code, conformity level, more follows,
 		// next object id, number of objects, then id, length and value per object
 		if (packetlen < 8 || packet[2] != mei || packet[3] != code) {
-			throw Error(S + "wrong device identification response, " + (int)packetlen + " bytes", 0, address, IP, Port);
+			throw IdentificationError(S + "wrong device identification response, " + (int)packetlen + " bytes", 0, address, IP, Port);
 		}
 		const int numobjects = packet[7];
 		int pos = 8;
 		for (int o = 0; o < numobjects; o++) {
 			// the object length comes from the device, check it against the received data
 			if (pos + 2 > packetlen || pos + 2 + packet[pos + 1] > packetlen) {
-				throw Error(S + "wrong response size in device identification object " + o, 0, address, IP, Port);
+				throw IdentificationError(S + "wrong response size in device identification object " + o, 0, address, IP, Port);
 			}
 			const uint8_t id = packet[pos];
 			const int len = packet[pos + 1];
@@ -576,28 +583,66 @@ namespace bwct
 
 	String
 	Modbus::identification_auto(uint8_t address, uint8_t num, bool& legacy) {
-		int firstcode = 0;
+		// The access to single objects is optional, some devices only support
+		// reading all objects of a category
+		auto stream = [&](bool leg, String& ret) {
+			const uint8_t category = (num <= 0x02) ? 1 : (num <= 0x7f) ? 2 : 3;
+			try {
+				AArray<String, uint8_t> objects = leg ?
+				    identification_stream_legacy(address, category) : identification_stream(address, category);
+				if (!objects.contains(num)) {
+					return false;
+				}
+				ret = objects[num];
+				legacy = leg;
+				return true;
+			} catch (std::exception&) {
+				// the caller reports the answer to the single access
+				return false;
+			}
+		};
+
+		String ret;
+		int codes[2] = { 0, 0 };
+		std::exception_ptr invalid;
 		for (int attempt = 0; attempt < 2; attempt++) {
 			const bool leg = (attempt == 0) ? legacy : !legacy;
 			try {
-				String ret = leg ? identification_legacy(address, num) : identification(address, num);
+				ret = leg ? identification_legacy(address, num) : identification(address, num);
 				legacy = leg;
 				return ret;
+			} catch (IdentificationError&) {
+				// Epever charge controllers answer with an incomplete response
+				if (stream(leg, ret)) {
+					return ret;
+				}
+				if (!invalid) {
+					invalid = std::current_exception();
+				}
 			} catch (Error& e) {
-				if (e.get_errno() == 0) {
-					// no exception response (timeout, broken answer)
+				codes[attempt] = e.get_errno();
+				// no answer of the device: broken connection or an exception
+				// of the gateway, another request would not help
+				const bool noanswer = codes[attempt] == 0 || codes[attempt] == 0x0a || codes[attempt] == 0x0b;
+				if (noanswer && !invalid) {
 					throw;
 				}
-				if (attempt == 0) {
-					firstcode = e.get_errno();
-				} else {
-					throw Error(S + "device identification of object " + (int)num + " refused, exception " +
-					    firstcode + " with MEI type " + (leg ? "0x0e" : "0x0d") + ", " + (int)e.get_errno() +
-					    " with " + (leg ? "0x0d" : "0x0e"), e.get_errno(), address, IP, Port);
+			} catch (std::exception&) {
+				if (!invalid) {
+					throw;
 				}
 			}
 		}
-		throw Error("device identification: not reached", 0, address, IP, Port);
+		if (invalid) {
+			std::rethrow_exception(invalid);
+		}
+		const bool first = legacy;
+		if (stream(false, ret)) {
+			return ret;
+		}
+		throw Error(S + "device identification of object " + (int)num + " refused, exception " +
+		    codes[0] + " with MEI type " + (first ? "0x0d" : "0x0e") + ", " + codes[1] +
+		    " with " + (first ? "0x0e" : "0x0d"), codes[1], address, IP, Port);
 	}
 
 	AArray<String, uint8_t>
@@ -618,7 +663,7 @@ namespace bwct
 		identification_request(address, mei, 4, num, objects, next);
 		mutex.unlock();
 		if (!objects.contains(num)) {
-			throw Error(S + "device identification object " + (int)num + " missing in response", 0, address, IP, Port);
+			throw IdentificationError(S + "device identification object " + (int)num + " missing in response", 0, address, IP, Port);
 		}
 		return objects[num];
 	}

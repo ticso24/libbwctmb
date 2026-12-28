@@ -133,10 +133,21 @@ namespace bwct
 		double interval = 0;		// seconds, 0: every poll
 	};
 
+	// a vendor or product name of a device file
+	struct DevMatch {
+		String text;
+		bool regex = false;		// text is a regular expression for the whole name
+
+		bool matches(const String& name) const;
+		bool operator==(const DevMatch& other) const {
+			return regex == other.regex && text == other.text;
+		}
+	};
+
 	struct DeviceDesc {
 		String filename;
-		std::vector<String> vendors;
-		std::vector<String> products;
+		std::vector<DevMatch> vendors;
+		std::vector<DevMatch> products;
 		// limits of the device
 		int read_registers = 125;
 		int read_bits = 2000;
@@ -148,6 +159,8 @@ namespace bwct
 		std::vector<DevWriteBlock> write_blocks;
 		std::vector<DevHandlerRef> handlers;	// optional additional handler functions
 
+		// 0: no match, 1: with a regular expression, 2: vendor and product by name
+		int match_level(const DevMatch& vendor, const DevMatch& product) const;
 		bool matches(const String& vendor, const String& product) const;
 	};
 
