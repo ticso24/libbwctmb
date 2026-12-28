@@ -78,7 +78,9 @@ devices use to set their Modbus address.
 An update writes SIZE and CRC, then command 1, all data blocks in ascending
 order, command 2 and command 6. The new firmware is confirmed with command 5.
 A block that was already accepted has to be acknowledged without writing it
-again, the client repeats a block when the answer got lost.
+again, the client repeats a block when the answer got lost. Command 6 must not
+be repeated that way: the new firmware is on a test run after the reboot, another
+reboot reverts it. It is only sent again while the state still is 2.
 
 ## Source Code
 

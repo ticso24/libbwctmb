@@ -205,8 +205,8 @@ namespace bwct
 	private:
 		// without locking, for mbdfu_*()
 		MbdfuStatus mbdfu_read_status(uint8_t address);
-		void mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len);
-		void mbdfu_command(uint8_t address, uint16_t cmd);
+		void mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len, bool repeat = true);
+		void mbdfu_command(uint8_t address, uint16_t cmd, bool repeat = true);
 		void mbdfu_finish(uint8_t address);
 	};
 

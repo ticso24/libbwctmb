@@ -938,6 +938,8 @@ namespace bwct
 	// checking the whole image in the flash takes longer than usual requests
 	static constexpr uint16_t MBDFU_TIMEOUT = 10000;
 	static constexpr int MBDFU_RETRIES = 4;
+	// seconds until the reboot command is sent again, if the device still waits
+	static constexpr int MBDFU_REBOOT_REPEAT = 5;
 
 	static constexpr uint32_t MCUBOOT_MAGIC = 0x96f3b83d;
 	static constexpr size_t MCUBOOT_HEADER_SIZE = 32;
@@ -1058,9 +1060,10 @@ namespace bwct
 	}
 
 	// write registers, data is sent as it is; the device acknowledges a repeated
-	// data block, so every write used here can be repeated
+	// data block, so every write used here can be repeated, except for the
+	// reboot command (repeat = false)
 	void
-	Modbus::mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len) {
+	Modbus::mbdfu_write(uint8_t address, uint16_t num, const uint8_t* data, size_t len, bool repeat) {
 		for (int ntry = 0;; ntry++) {
 			try {
 				packet[0] = address;
@@ -1076,7 +1079,7 @@ namespace bwct
 				check_response_length(address, 6);
 				return;
 			} catch (Error& e) {
-				if (!mbdfu_transient(e.get_errno()) || ntry >= MBDFU_RETRIES) {
+				if (!repeat || !mbdfu_transient(e.get_errno()) || ntry >= MBDFU_RETRIES) {
 					throw;
 				}
 			}
@@ -1085,9 +1088,9 @@ namespace bwct
 	}
 
 	void
-	Modbus::mbdfu_command(uint8_t address, uint16_t cmd) {
+	Modbus::mbdfu_command(uint8_t address, uint16_t cmd, bool repeat) {
 		const uint8_t data[2] = { (uint8_t)(cmd >> 8), (uint8_t)(cmd & 0xff) };
-		mbdfu_write(address, MBDFU_CTRL, data, sizeof(data));
+		mbdfu_write(address, MBDFU_CTRL, data, sizeof(data), repeat);
 	}
 
 	// The device reads the image back from the flash and answers afterwards. If
@@ -1242,21 +1245,44 @@ namespace bwct
 		}
 
 		mbdfu_finish(address);
-		mbdfu_command(address, MBDFU_CMD_REBOOT);
+
+		// One short try at a time from here on. The new firmware is on a test
+		// run after the reboot, another reboot would revert it. So the command
+		// must not be repeated just because its answer got lost.
+		settings.set(3000, 0);
+		auto reboot = [&]() {
+			try {
+				mbdfu_command(address, MBDFU_CMD_REBOOT, false);
+			} catch (Error& e) {
+				if (e.get_errno() != 0 && !mbdfu_transient(e.get_errno())) {
+					throw device_error("reboot refused", e);
+				}
+			} catch (std::exception&) {
+				// no connection, the state tells what happened
+			}
+		};
+		reboot();
 
 		// The device still answers for a moment before it reboots, the state is
-		// only reset by the reboot. One short try at a time.
-		settings.set(3000, 0);
+		// only reset by the reboot.
 		const time_t end = time(NULL) + reboot_timeout;
+		time_t repeat = time(NULL) + MBDFU_REBOOT_REPEAT;
 		for (;;) {
 			sleep(1);
+			bool waiting = false;
 			try {
 				st = mbdfu_read_status(address);
 				if (st.state != MbdfuStatus::READY) {
 					break;
 				}
+				waiting = true;
 			} catch (std::exception&) {
 				// not up again yet
+			}
+			if (waiting && time(NULL) >= repeat) {
+				// the command did not arrive
+				reboot();
+				repeat = time(NULL) + MBDFU_REBOOT_REPEAT;
 			}
 			if (time(NULL) >= end) {
 				throw Error(S + "firmware update: device did not come back within " + reboot_timeout +
